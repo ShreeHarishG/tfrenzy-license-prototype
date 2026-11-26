@@ -11,7 +11,8 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "cli": "node dist/src/cli.js"
+    "cli": "node dist/src/cli.js",
+    "ui": "node dist/src/desktop-app.js"
   },
   "engines": {
     "node": ">=20.0.0"

@@ -9,6 +9,8 @@ keys/*.key
 license.json
 demo-artifacts/
 .shield-demo/
+vendor-data/
+vendor-keys/
 __pycache__/
 *.pyc
 .pytest_cache/

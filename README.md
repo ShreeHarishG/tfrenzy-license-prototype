@@ -78,7 +78,26 @@ Trusted `keyring.json` distributed with client apps (public keys only):
 
 ---
 
-## 3. Setup & Build From Scratch
+## 3A. Vendor Desktop Application (No-Code GUI for Issuing & Access Control)
+
+For non-technical / day-to-day vendor operations (generating keys, pasting a client's Installation ID, selecting allowed features, downloading `license.json` & `keyring.json`, or revoking/reactivating keys):
+
+**Option 1 — Double-click on Windows:**
+Double-click `Launch-Vendor-App.cmd` in the repository root.
+
+**Option 2 — From PowerShell:**
+
+```powershell
+npm --prefix issuer-cli install
+npm --prefix issuer-cli run build
+npm --prefix issuer-cli run ui
+```
+
+This opens **TFrenzy Vendor Studio** in its own standalone desktop window (`http://127.0.0.1:4180`). Private keys stay strictly inside `issuer-cli/vendor-data/keys/` and are never exposed to clients.
+
+---
+
+## 3B. Setup & Build All Packages From Scratch
 
 Run these commands from the repository root (`tfrenzy-license-prototype/`). Every block below is single-line and works directly in **Windows PowerShell**, **CMD**, and **Bash**:
 

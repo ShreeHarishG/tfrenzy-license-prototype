@@ -134,11 +134,12 @@ export async function generateKeyForId(
 }
 
 /**
- * Marks an existing keyId as revoked inside keyring.json.
+ * Sets an existing keyId's status ("active" or "revoked") inside keyring.json.
  */
-export async function revokeKeyInKeyring(
+export async function setKeyStatusInKeyring(
   keyIdInput: string,
   keyringPath: string,
+  status: "active" | "revoked",
 ): Promise<string> {
   const keyId = sanitizeKeyId(keyIdInput);
   const resolved = path.resolve(keyringPath);
@@ -147,7 +148,17 @@ export async function revokeKeyInKeyring(
   if (!entry) {
     throw new Error(`Key ID "${keyId}" not found in ${resolved}.`);
   }
-  entry.status = "revoked";
+  entry.status = status;
   await writeFile(resolved, `${JSON.stringify(keyring, null, 2)}\n`, "utf8");
   return resolved;
+}
+
+/**
+ * Marks an existing keyId as revoked inside keyring.json.
+ */
+export async function revokeKeyInKeyring(
+  keyIdInput: string,
+  keyringPath: string,
+): Promise<string> {
+  return setKeyStatusInKeyring(keyIdInput, keyringPath, "revoked");
 }

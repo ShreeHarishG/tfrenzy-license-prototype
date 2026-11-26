@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TFrenzy Vendor Studio — License &amp; Access Manager</title>
+  <style>
+    :root {
+      --sidebar: #0f172a;
+      --sidebar-hover: #1e293b;
+      --accent: #4f46e5;
+      --accent-soft: #eef2ff;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #dbe3ee;
+      --text: #0f172a;
+      --muted: #5b677d;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --bad: #b91c1c;
+      --bad-bg: #fee2e2;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .shell {
+      display: grid;
+      grid-template-columns: 245px 1fr;
+      grid-template-rows: 1fr 28px;
+      height: 100vh;
+    }
+
+    .sidebar {
+      grid-row: 1;
+      grid-column: 1;
+      background: var(--sidebar);
+      color: #e2e8f0;
+      padding: 14px 12px;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid #1e293b;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 6px 14px;
+      border-bottom: 1px solid #1e293b;
+      margin-bottom: 14px;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #6366f1, #0ea5e9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      color: #fff;
+      font-size: 16px;
+    }
+    .brand-name { font-size: 14px; font-weight: 700; color: #fff; }
+    .brand-tag { font-size: 11px; color: #94a3b8; }
+
+    .nav-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      color: #cbd5e1;
+      padding: 10px 11px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-bottom: 4px;
+    }
+    .nav-btn:hover { background: var(--sidebar-hover); color: #fff; }
+    .nav-btn.active { background: var(--accent); color: #fff; }
+
+    .sidebar-box {
+      margin-top: auto;
+      padding: 10px;
+      border-radius: 8px;
+      background: #172033;
+      border: 1px solid #26324a;
+      font-size: 11.5px;
+      color: #94a3b8;
+      line-height: 1.45;
+    }
+
+    .main {
+      grid-row: 1;
+      grid-column: 2;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .topbar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .topbar h1 { margin: 0; font-size: 16px; }
+    .topbar span { font-size: 12px; color: var(--muted); }
+
+    .content {
+      flex: 1;
+      padding: 18px 20px;
+      overflow-y: auto;
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .grid2 {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 16px;
+    }
+    @media (max-width: 960px) { .grid2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .card h2 { margin: 0 0 4px; font-size: 15px; }
+    .sub { margin: 0 0 12px; font-size: 12.5px; color: var(--muted); }
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      margin: 10px 0 4px;
+    }
+    input[type="text"], input[type="number"], input[type="date"], select, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+      font-family: inherit;
+    }
+    textarea { font-family: ui-monospace, monospace; font-size: 12px; }
+
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .feature-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 6px;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: #f8fafc;
+    }
+    .feature-grid label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    button.btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 8px 13px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.btn:hover { background: #f8fafc; }
+    button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.btn.danger { color: var(--bad); border-color: #fca5a5; }
+    button.btn.ok { color: var(--ok); border-color: #86efac; }
+    button.btn.small { padding: 5px 9px; font-size: 12px; }
+
+    .banner {
+      padding: 10px 12px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      margin-top: 10px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+    }
+    .banner.ok { background: var(--ok-bg); border-color: #86efac; color: var(--ok); }
+    .banner.bad { background: var(--bad-bg); border-color: #fca5a5; color: var(--bad); }
+
+    .mono {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 7px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 290px;
+      overflow-y: auto;
+      margin-top: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      margin-top: 8px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th { font-size: 11px; text-transform: uppercase; color: var(--muted); background: #f8fafc; }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .pill.active { background: var(--ok-bg); color: var(--ok); }
+    .pill.revoked { background: var(--bad-bg); color: var(--bad); }
+
+    .statusbar {
+      grid-row: 2;
+      grid-column: 1 / 3;
+      background: #1e293b;
+      color: #cbd5e1;
+      font-size: 11.5px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid #334155;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">T</div>
+        <div>
+          <div class="brand-name">TFrenzy Vendor</div>
+          <div class="brand-tag">Desktop License Studio</div>
+        </div>
+      </div>
+
+      <button id="nav-issue" class="nav-btn active" onclick="switchTab('issue')">1. Issue License</button>
+      <button id="nav-keys" class="nav-btn" onclick="switchTab('keys')">2. Keys &amp; Access Control</button>
+      <button id="nav-history" class="nav-btn" onclick="switchTab('history')">3. Issued Licenses</button>
+      <button id="nav-verify" class="nav-btn" onclick="switchTab('verify')">4. Inspect / Verify File</button>
+
+      <div class="sidebar-box">
+        <strong>Vendor Workflow:</strong><br/>
+        1. Ask client only for their <strong>Installation ID</strong> (<code>inst_...</code>).<br/>
+        2. Pick allowed features &amp; expiry.<br/>
+        3. Download <code>license.json</code> &amp; <code>keyring.json</code> to send to client.
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle">Issue Client License</h1>
+          <span id="pageSub">Paste a client's Installation ID and select the features they are allowed to access.</span>
+        </div>
+        <div class="btn-row" style="margin:0;">
+          <button class="btn" onclick="downloadKeyring()">Download keyring.json</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <!-- TAB 1: ISSUE LICENSE -->
+        <section id="panel-issue" class="panel active">
+          <div id="noKeyWarning" class="banner bad" style="display:none; margin-bottom:14px;">
+            <strong>No signing keys yet!</strong> Click below to create your first Ed25519 vendor signing key:
+            <div class="btn-row">
+              <button class="btn primary" onclick="quickCreateDefaultKey()">Create Signing Key (tfrenzy-2026-11)</button>
+            </div>
+          </div>
+
+          <div class="grid2">
+            <div class="card">
+              <h2>Client Details &amp; Access Control</h2>
+              <p class="sub">No terminal or code needed — fill this form to generate a signed <code>license.json</code>.</p>
+
+              <label for="clientLabel">Customer / Client Name (for your records)</label>
+              <input id="clientLabel" type="text" placeholder="e.g. Acme Robotics Lab" />
+
+              <label for="installationId">Client Installation ID (paste from client app) *</label>
+              <input id="installationId" type="text" placeholder="inst_01171ee1-9478-4d73-82fe-1a0d184e2917" />
+
+              <div class="row2">
+                <div>
+                  <label for="productId">Product ID *</label>
+                  <input id="productId" type="text" value="tfrenzy-cv-app" />
+                </div>
+                <div>
+                  <label for="keyIdSelect">Signing Key (keyId) *</label>
+                  <select id="keyIdSelect"></select>
+                </div>
+              </div>
+
+              <div class="row2">
+                <div>
+                  <label for="expiryPreset">License Duration</label>
+                  <select id="expiryPreset" onchange="toggleCustomDays()">
+                    <option value="7">7 Days (Trial)</option>
+                    <option value="30">30 Days (Monthly)</option>
+                    <option value="90" selected>90 Days (Quarterly)</option>
+                    <option value="365">365 Days (1 Year)</option>
+                    <option value="custom">Custom Days...</option>
+                  </select>
+                </div>
+                <div id="customDaysWrap" style="display:none;">
+                  <label for="customDays">Number of Days</label>
+                  <input id="customDays" type="number" min="1" value="60" />
+                </div>
+              </div>
+
+              <label>Allowed Features (Access Control)</label>
+              <div class="feature-grid">
+                <label><input type="checkbox" name="feat" value="core" checked /> core (App Startup)</label>
+                <label><input type="checkbox" name="feat" value="vision" checked /> vision (Florence / CV)</label>
+                <label><input type="checkbox" name="feat" value="analytics" /> analytics</label>
+                <label><input type="checkbox" name="feat" value="ai-export" /> ai-export</label>
+              </div>
+
+              <label for="extraFeatures">Extra Custom Features (optional, comma-separated)</label>
+              <input id="extraFeatures" type="text" placeholder="e.g. batch-ocr, api-access" />
+
+              <div class="btn-row">
+                <button class="btn primary" onclick="issueLicense()">Generate &amp; Sign license.json</button>
+              </div>
+              <div id="issueBanner" class="banner" style="display:none;"></div>
+            </div>
+
+            <div class="card">
+              <h2>Generated <code>license.json</code></h2>
+              <p class="sub">Send this file + <code>keyring.json</code> to the client. Private keys never leave this PC.</p>
+
+              <div class="btn-row" style="margin-top:0;">
+                <button id="downloadLicBtn" class="btn primary" disabled onclick="downloadLastLicense()">Download license.json</button>
+                <button id="copyLicBtn" class="btn" disabled onclick="copyLastLicense()">Copy JSON</button>
+              </div>
+
+              <div id="issuedPathInfo" class="banner" style="display:none;"></div>
+              <div id="licenseOutput" class="mono">Fill the form on the left and click "Generate &amp; Sign license.json".</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: KEYS & ACCESS CONTROL -->
+        <section id="panel-keys" class="panel">
+          <div class="card">
+            <h2>Generate or Rotate Signing Key</h2>
+            <p class="sub">
+              Create a new Ed25519 key pair anytime. Private keys stay safely on this vendor PC;
+              clients only receive <code>keyring.json</code>.
+            </p>
+            <div class="row2">
+              <div>
+                <label for="newKeyId">New Key ID</label>
+                <input id="newKeyId" type="text" value="tfrenzy-2026-12" />
+              </div>
+              <div style="display:flex; align-items:flex-end;">
+                <button class="btn primary" onclick="generateNewKey()">Generate Key Pair</button>
+              </div>
+            </div>
+            <div id="keyBanner" class="banner" style="display:none;"></div>
+          </div>
+
+          <div class="card">
+            <h2>Active &amp; Revoked Keys (Access Control)</h2>
+            <p class="sub">
+              Revoking a key blocks all licenses signed with that key once the updated <code>keyring.json</code> is delivered to clients.
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>Key ID</th>
+                  <th>Status</th>
+                  <th>Fingerprint (SHA-256)</th>
+                  <th>Private Key On PC</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="keysTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB 3: ISSUED LICENSES HISTORY -->
+        <section id="panel-history" class="panel">
+          <div class="card">
+            <h2>Issued Client Licenses</h2>
+            <p class="sub">Re-download a client's <code>license.json</code> or click <strong>Edit / Renew</strong> to change their features or expiry.</p>
+            <table>
+              <thead>
+                <tr>
+                  <th>Client</th>
+                  <th>Product</th>
+                  <th>Installation ID</th>
+                  <th>Features</th>
+                  <th>Expires</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="historyTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB 4: VERIFY / INSPECT -->
+        <section id="panel-verify" class="panel">
+          <div class="card">
+            <h2>Inspect &amp; Verify a <code>license.json</code> File</h2>
+            <p class="sub">Paste the contents of any <code>license.json</code> to verify its Ed25519 signature against your vendor keyring.</p>
+            <textarea id="verifyInput" rows="10" placeholder='Paste license.json JSON here...'></textarea>
+            <div class="btn-row">
+              <button class="btn primary" onclick="verifyPastedLicense()">Verify Signature &amp; Contents</button>
+            </div>
+            <div id="verifyResultBanner" class="banner" style="display:none;"></div>
+            <div id="verifyResultBox" class="mono" style="display:none;"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="statusbar">
+      <span id="statusLeft">Loading vendor state...</span>
+      <span id="statusRight">TFrenzy Shield v0.2 (Offline Vendor Studio)</span>
+    </footer>
+  </div>
+
+  <script>
+    let currentState = null;
+    let lastIssuedEntry = null;
+    let lastIssuedJson = null;
+
+    async function api(url, method = "GET", body) {
+      const res = await fetch(url, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return res.json();
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+      document.getElementById("nav-" + tab).classList.add("active");
+      document.getElementById("panel-" + tab).classList.add("active");
+
+      const titles = {
+        issue: ["Issue Client License", "Paste a client's Installation ID and select the features they are allowed to access."],
+        keys: ["Keys & Access Control", "Create new signing keys or revoke/reactivate existing keys in keyring.json."],
+        history: ["Issued Licenses", "Track licenses issued to clients, re-download files, or renew/update feature access."],
+        verify: ["Inspect / Verify File", "Check whether a license.json is authentic and unexpired against your keyring."],
+      };
+      document.getElementById("pageTitle").textContent = titles[tab][0];
+      document.getElementById("pageSub").textContent = titles[tab][1];
+    }
+
+    function toggleCustomDays() {
+      const val = document.getElementById("expiryPreset").value;
+      document.getElementById("customDaysWrap").style.display = val === "custom" ? "block" : "none";
+    }
+
+    function renderState(state) {
+      currentState = state;
+      const activeKeys = state.keys.filter((k) => k.status === "active" && k.hasPrivateKey);
+      document.getElementById("noKeyWarning").style.display = activeKeys.length === 0 ? "block" : "none";
+
+      const select = document.getElementById("keyIdSelect");
+      const prevVal = select.value;
+      select.innerHTML = "";
+      for (const k of activeKeys) {
+        const opt = document.createElement("option");
+        opt.value = k.keyId;
+        opt.textContent = k.keyId + " (active)";
+        select.appendChild(opt);
+      }
+      if (prevVal && activeKeys.some((k) => k.keyId === prevVal)) {
+        select.value = prevVal;
+      }
+
+      // Render keys table
+      const keysBody = document.getElementById("keysTableBody");
+      keysBody.innerHTML = "";
+      if (state.keys.length === 0) {
+        keysBody.innerHTML = '<tr><td colspan="5">No keys generated yet.</td></tr>';
+      } else {
+        for (const k of state.keys) {
+          const tr = document.createElement("tr");
+          const nextStatus = k.status === "active" ? "revoked" : "active";
+          const btnLabel = k.status === "active" ? "Revoke Access" : "Re-activate";
+          const btnClass = k.status === "active" ? "danger" : "ok";
+          tr.innerHTML =
+            "<td><code>" + k.keyId + "</code></td>" +
+            '<td><span class="pill ' + k.status + '">' + k.status.toUpperCase() + "</span></td>" +
+            "<td><code>" + k.fingerprint.slice(0, 20) + "...</code></td>" +
+            "<td>" + (k.hasPrivateKey ? "Yes (Safe)" : "Missing") + "</td>" +
+            '<td><button class="btn small ' + btnClass + '" onclick="toggleKeyStatus(\'' + k.keyId + '\', \'' + nextStatus + '\')">' + btnLabel + "</button></td>";
+          keysBody.appendChild(tr);
+        }
+      }
+
+      // Render history table
+      const histBody = document.getElementById("historyTableBody");
+      histBody.innerHTML = "";
+      if (state.issuedLicenses.length === 0) {
+        histBody.innerHTML = '<tr><td colspan="6">No licenses issued yet.</td></tr>';
+      } else {
+        for (const item of state.issuedLicenses) {
+          const tr = document.createElement("tr");
+          tr.innerHTML =
+            "<td><strong>" + escapeHtml(item.clientLabel) + "</strong></td>" +
+            "<td><code>" + escapeHtml(item.productId) + "</code></td>" +
+            "<td><code>" + escapeHtml(item.installationId.slice(0, 18)) + "...</code></td>" +
+            "<td><code>" + escapeHtml(item.features.join(", ")) + "</code></td>" +
+            "<td>" + escapeHtml(item.expiresAt.slice(0, 10)) + "</td>" +
+            '<td><div style="display:flex;gap:6px;">' +
+            '<button class="btn small" onclick="window.location=\'/api/download/license?id=' + encodeURIComponent(item.id) + '\'">Download</button>' +
+            '<button class="btn small primary" onclick="prefillForEdit(\'' + item.id + '\')">Edit / Renew</button>' +
+            "</div></td>";
+          histBody.appendChild(tr);
+        }
+      }
+
+      document.getElementById("statusLeft").textContent =
+        "Keys: " + activeKeys.length + " active | Issued Licenses: " + state.issuedLicenses.length + " | Folder: " + state.dataDir;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function refreshState() {
+      const state = await api("/api/state");
+      renderState(state);
+    }
+
+    async function quickCreateDefaultKey() {
+      const res = await api("/api/keys/generate", "POST", { keyId: "tfrenzy-2026-11" });
+      if (res.ok) {
+        renderState(res.state);
+      } else {
+        alert(res.error);
+      }
+    }
+
+    async function generateNewKey() {
+      const keyId = document.getElementById("newKeyId").value.trim();
+      const res = await api("/api/keys/generate", "POST", { keyId });
+      const banner = document.getElementById("keyBanner");
+      banner.style.display = "block";
+      if (res.ok) {
+        banner.className = "banner ok";
+        banner.textContent = 'Created signing key "' + res.keyId + '" and added its public key to keyring.json.';
+        renderState(res.state);
+      } else {
+        banner.className = "banner bad";
+        banner.textContent = res.error;
+      }
+    }
+
+    async function toggleKeyStatus(keyId, status) {
+      const res = await api("/api/keys/status", "POST", { keyId, status });
+      if (res.ok) {
+        renderState(res.state);
+      } else {
+        alert(res.error);
+      }
+    }
+
+    async function issueLicense() {
+      const preset = document.getElementById("expiryPreset").value;
+      const days = preset === "custom"
+        ? Number(document.getElementById("customDays").value)
+        : Number(preset);
+
+      const checked = Array.from(document.querySelectorAll('input[name="feat"]:checked')).map((el) => el.value);
+      const extra = document.getElementById("extraFeatures").value
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const features = Array.from(new Set([...checked, ...extra]));
+
+      const res = await api("/api/license/issue", "POST", {
+        clientLabel: document.getElementById("clientLabel").value,
+        installationId: document.getElementById("installationId").value,
+        productId: document.getElementById("productId").value,
+        keyId: document.getElementById("keyIdSelect").value,
+        days,
+        features,
+      });
+
+      const banner = document.getElementById("issueBanner");
+      banner.style.display = "block";
+
+      if (!res.ok) {
+        banner.className = "banner bad";
+        banner.textContent = res.error;
+        return;
+      }
+
+      lastIssuedEntry = res.entry;
+      lastIssuedJson = JSON.stringify(res.license, null, 2);
+
+      banner.className = "banner ok";
+      banner.textContent = "License signed successfully! Click 'Download license.json' on the right to send to your client.";
+
+      const pathInfo = document.getElementById("issuedPathInfo");
+      pathInfo.style.display = "block";
+      pathInfo.className = "banner ok";
+      pathInfo.innerHTML = "Saved to: <code>" + escapeHtml(res.entry.filePath) + "</code>";
+
+      document.getElementById("licenseOutput").textContent = lastIssuedJson;
+      document.getElementById("downloadLicBtn").disabled = false;
+      document.getElementById("copyLicBtn").disabled = false;
+
+      renderState(res.state);
+    }
+
+    function downloadKeyring() {
+      window.location = "/api/download/keyring";
+    }
+
+    function downloadLastLicense() {
+      if (!lastIssuedEntry) return;
+      window.location = "/api/download/license?id=" + encodeURIComponent(lastIssuedEntry.id);
+    }
+
+    async function copyLastLicense() {
+      if (!lastIssuedJson) return;
+      await navigator.clipboard.writeText(lastIssuedJson);
+      alert("Copied license.json to clipboard!");
+    }
+
+    function prefillForEdit(id) {
+      if (!currentState) return;
+      const item = currentState.issuedLicenses.find((x) => x.id === id);
+      if (!item) return;
+
+      document.getElementById("clientLabel").value = item.clientLabel;
+      document.getElementById("installationId").value = item.installationId;
+      document.getElementById("productId").value = item.productId;
+      if (Array.from(document.getElementById("keyIdSelect").options).some((o) => o.value === item.keyId)) {
+        document.getElementById("keyIdSelect").value = item.keyId;
+      }
+
+      const known = new Set(["core", "vision", "analytics", "ai-export"]);
+      document.querySelectorAll('input[name="feat"]').forEach((cb) => {
+        cb.checked = item.features.includes(cb.value);
+      });
+      const extras = item.features.filter((f) => !known.has(f));
+      document.getElementById("extraFeatures").value = extras.join(", ");
+
+      switchTab("issue");
+    }
+
+    async function verifyPastedLicense() {
+      const licenseJson = document.getElementById("verifyInput").value;
+      const res = await api("/api/license/verify-check", "POST", { licenseJson });
+      const banner = document.getElementById("verifyResultBanner");
+      const box = document.getElementById("verifyResultBox");
+      banner.style.display = "block";
+      box.style.display = "block";
+
+      if (res.result.valid) {
+        banner.className = "banner ok";
+        banner.textContent = "VALID: " + res.result.message;
+      } else {
+        banner.className = "banner bad";
+        banner.textContent = res.result.code + ": " + res.result.message;
+      }
+      box.textContent = JSON.stringify(res.result, null, 2);
+    }
+
+    refreshState();
+  </script>
+</body>
+</html>
