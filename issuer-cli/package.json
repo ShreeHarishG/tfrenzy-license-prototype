@@ -1,0 +1,28 @@
+{
+  "name": "@tfrenzy/shield-issuer",
+  "version": "0.2.0",
+  "description": "Standalone TFrenzy Shield v2.0 license issuer CLI (private-key operations only)",
+  "type": "module",
+  "main": "./dist/src/cli.js",
+  "bin": {
+    "shield-issuer": "./dist/src/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "cli": "node dist/src/cli.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "canonicalize": "^5.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.3",
+    "vitest": "^4.1.0"
+  }
+}

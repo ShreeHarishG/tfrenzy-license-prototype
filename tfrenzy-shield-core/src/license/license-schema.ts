@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-export const SUPPORTED_SCHEMA_VERSION = "1.0" as const;
-export const LICENSE_ENVELOPE_FORMAT = "tfrenzy-shield-license-v1" as const;
-export const LICENSE_PAYLOAD_ENCODING = "base64url" as const;
-export const LICENSE_SIGNATURE_ALGORITHM = "Ed25519" as const;
+export const SUPPORTED_SCHEMA_VERSION = "2.0" as const;
 
 const ISO_TIMESTAMP_WITH_TZ_REGEX =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/;
@@ -28,7 +25,6 @@ export function isValidIsoTimestamp(value: string): boolean {
     return false;
   }
 
-  // Validate real calendar day in UTC for the given year/month (prevents Feb 31 rollover).
   const probe = new Date(Date.UTC(year, month - 1, day));
   if (
     probe.getUTCFullYear() !== year ||
@@ -41,28 +37,23 @@ export function isValidIsoTimestamp(value: string): boolean {
   return Number.isFinite(Date.parse(value));
 }
 
-export const LicenseTypeSchema = z.enum(["trial", "standard", "enterprise"]);
-export type LicenseType = z.infer<typeof LicenseTypeSchema>;
-
 export const IsoTimestampSchema = z
   .string()
   .min(1)
   .refine(isValidIsoTimestamp, {
-    message: "Must be a valid ISO-8601 timestamp with timezone (e.g. 2027-12-31T23:59:59Z)",
+    message:
+      "Must be a valid ISO-8601 timestamp with timezone (e.g. 2027-12-31T23:59:59Z)",
   });
 
 export const LicensePayloadSchema = z
   .object({
     schemaVersion: z.literal(SUPPORTED_SCHEMA_VERSION),
-    licenseId: z.string().trim().min(1).max(128),
+    keyId: z.string().trim().min(1).max(128),
     productId: z.string().trim().min(1).max(128),
-    customerId: z.string().trim().min(1).max(128),
-    licenseType: LicenseTypeSchema,
+    installationId: z.string().trim().min(1).max(256),
     issuedAt: IsoTimestampSchema,
     expiresAt: IsoTimestampSchema,
-    machineId: z.string().trim().min(1).max(256),
-    enabledFeatures: z.array(z.string().trim().min(1).max(128)),
-    maximumActivations: z.number().int().min(1).max(100000),
+    features: z.array(z.string().trim().min(1).max(128)),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -79,15 +70,33 @@ export const LicensePayloadSchema = z
 
 export type LicensePayload = z.infer<typeof LicensePayloadSchema>;
 
+/**
+ * Outer license.json envelope carrying the JSON payload object and detached Ed25519 signature.
+ * Payload fields are never trusted until the signature over RFC 8785 JCS bytes verifies.
+ */
 export const SignedLicenseEnvelopeSchema = z
   .object({
-    format: z.literal(LICENSE_ENVELOPE_FORMAT),
-    payloadEncoding: z.literal(LICENSE_PAYLOAD_ENCODING),
-    payloadBytes: z.string().min(1),
-    signatureAlgorithm: z.literal(LICENSE_SIGNATURE_ALGORITHM),
+    payload: z.record(z.string(), z.unknown()),
     signature: z.string().min(1),
   })
   .strict();
 
 export type SignedLicenseEnvelope = z.infer<typeof SignedLicenseEnvelopeSchema>;
 
+export const KeyringEntrySchema = z.union([
+  z.string().min(1),
+  z
+    .object({
+      publicKey: z.string().min(1),
+      status: z.enum(["active", "revoked"]).optional(),
+    })
+    .strict(),
+]);
+
+export const KeyringFileSchema = z
+  .object({
+    keys: z.record(z.string().min(1), KeyringEntrySchema),
+  })
+  .strict();
+
+export type KeyringFile = z.infer<typeof KeyringFileSchema>;

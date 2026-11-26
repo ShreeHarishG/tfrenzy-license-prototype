@@ -1,4 +1,14 @@
+node_modules/
+dist/
 issuer-keys/
+keys/*.pem
+keys/*.key
+!keys/.gitkeep
+*.private.pem
 *.lic.json
 license.json
+demo-artifacts/
+.shield-demo/
 __pycache__/
+*.pyc
+.pytest_cache/

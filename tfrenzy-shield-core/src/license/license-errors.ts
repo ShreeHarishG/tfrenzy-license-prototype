@@ -1,5 +1,8 @@
 export const SHIELD_FAILURE_CODES = [
-  "MISSING_PUBLIC_KEY",
+  "MISSING_KEYRING",
+  "MISSING_KEY_ID",
+  "UNKNOWN_KEY_ID",
+  "REVOKED_KEY_ID",
   "INVALID_PUBLIC_KEY",
   "LICENSE_FILE_NOT_FOUND",
   "LICENSE_FILE_READ_ERROR",
@@ -8,10 +11,12 @@ export const SHIELD_FAILURE_CODES = [
   "MALFORMED_PAYLOAD",
   "UNSUPPORTED_SCHEMA_VERSION",
   "INVALID_TIMESTAMP",
+  "CLOCK_STATE_INVALID",
+  "CLOCK_ROLLBACK_DETECTED",
   "LICENSE_NOT_YET_VALID",
   "LICENSE_EXPIRED",
   "PRODUCT_MISMATCH",
-  "MACHINE_MISMATCH",
+  "INSTALLATION_MISMATCH",
   "FEATURE_NOT_ENABLED",
 ] as const;
 
@@ -25,7 +30,6 @@ export interface ShieldErrorDetails {
 
 /**
  * Structured error thrown by Shield helpers when strict throwing mode is used.
- * Error messages and details never include private key material.
  */
 export class ShieldError extends Error {
   public readonly code: ShieldFailureCode;
@@ -44,4 +48,3 @@ export class ShieldError extends Error {
     }
   }
 }
-

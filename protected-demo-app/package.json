@@ -1,0 +1,24 @@
+{
+  "name": "protected-demo-app",
+  "version": "0.2.0",
+  "description": "Standalone protected Node.js application consuming @tfrenzy/shield-core",
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/src/index.js",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@tfrenzy/shield-core": "file:../tfrenzy-shield-core"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.3",
+    "vitest": "^4.1.0"
+  }
+}

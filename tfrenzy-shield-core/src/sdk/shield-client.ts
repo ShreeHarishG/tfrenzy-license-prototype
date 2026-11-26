@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { TrustedKeyring } from "../crypto/verification.js";
 import { getOrCreateInstallationId } from "../device/device-identity.js";
 import { ShieldError } from "../license/license-errors.js";
+import { KeyringFileSchema } from "../license/license-schema.js";
 import {
   verifyLicenseFile,
   verifyLicenseJson,
@@ -11,34 +13,46 @@ import {
 
 export interface ShieldClientOptions {
   /**
-   * Product identifier this protected application expects.
+   * Product identifier expected by this application.
    */
   productId: string;
   /**
-   * Ed25519 public verification key in PEM format (embedded in or shipped with the client).
+   * Trusted keyring mapping keyId -> public key PEM or { publicKey, status }.
    */
-  publicKey?: string;
+  keyring?: TrustedKeyring;
   /**
-   * Optional path to a public key PEM file if publicKey string is not passed directly.
+   * Optional path to a keyring.json file (alternative to in-memory keyring).
    */
-  publicKeyPath?: string;
+  keyringPath?: string;
   /**
-   * Path to the signed license JSON file on disk.
+   * Path to license.json on disk.
    */
   licensePath?: string;
   /**
-   * Raw signed license JSON string (alternative to licensePath).
+   * Raw license.json string (alternative to licensePath).
    */
   licenseJson?: string;
   /**
-   * Optional explicit machine/installation ID override.
-   * When omitted, ShieldClient uses the local installation ID stored in app data.
+   * Optional explicit installation ID override.
+   * When omitted, ShieldClient uses the local installation-id stored in app data.
    */
-  machineId?: string;
+  installationId?: string;
   /**
-   * Optional override for the local installation data directory.
+   * Optional override for the local Shield data directory (installation-id + clock-state.json).
    */
   installationDataDir?: string;
+  /**
+   * Optional explicit path for clock-state.json.
+   */
+  clockStatePath?: string;
+  /**
+   * Enables monotonic clock-rollback detection (defaults to true).
+   */
+  enforceClockRollback?: boolean;
+  /**
+   * Clock rollback jitter tolerance in milliseconds (defaults to 5000ms).
+   */
+  clockRollbackToleranceMs?: number;
   /**
    * Features required for the application to run.
    */
@@ -48,7 +62,7 @@ export interface ShieldClientOptions {
    */
   clockSkewMs?: number;
   /**
-   * Optional clock provider (mainly for deterministic testing).
+   * Optional clock provider for deterministic testing.
    */
   now?: () => Date;
 }
@@ -59,17 +73,20 @@ export interface VerifyCallOptions {
 }
 
 /**
- * Client-side SDK for verifying TFrenzy Shield licenses inside a Node.js application.
- * Only holds the public verification key — never any private signing key.
+ * Client-side SDK for verifying TFrenzy Shield v2.0 licenses inside a Node.js application.
+ * Contains only public-key verification logic — zero private-key code.
  */
 export class ShieldClient {
   private readonly productId: string;
-  private readonly publicKey: string | undefined;
-  private readonly publicKeyPath: string | undefined;
+  private readonly keyring: TrustedKeyring | undefined;
+  private readonly keyringPath: string | undefined;
   private readonly licensePath: string | undefined;
   private readonly licenseJson: string | undefined;
-  private readonly explicitMachineId: string | undefined;
+  private readonly explicitInstallationId: string | undefined;
   private readonly installationDataDir: string | undefined;
+  private readonly clockStatePath: string | undefined;
+  private readonly enforceClockRollback: boolean;
+  private readonly clockRollbackToleranceMs: number | undefined;
   private readonly baseRequiredFeatures: string[];
   private readonly clockSkewMs: number | undefined;
   private readonly nowProvider: () => Date;
@@ -80,12 +97,15 @@ export class ShieldClient {
     }
 
     this.productId = options.productId.trim();
-    this.publicKey = options.publicKey;
-    this.publicKeyPath = options.publicKeyPath;
+    this.keyring = options.keyring;
+    this.keyringPath = options.keyringPath;
     this.licensePath = options.licensePath;
     this.licenseJson = options.licenseJson;
-    this.explicitMachineId = options.machineId;
+    this.explicitInstallationId = options.installationId;
     this.installationDataDir = options.installationDataDir;
+    this.clockStatePath = options.clockStatePath;
+    this.enforceClockRollback = options.enforceClockRollback ?? true;
+    this.clockRollbackToleranceMs = options.clockRollbackToleranceMs;
     this.baseRequiredFeatures = (options.requiredFeatures ?? [])
       .map((f) => f.trim())
       .filter(Boolean);
@@ -94,11 +114,11 @@ export class ShieldClient {
   }
 
   /**
-   * Returns the machine/installation ID used to verify license binding.
+   * Returns the installation ID used to verify license binding.
    */
   public async getInstallationId(): Promise<string> {
-    if (this.explicitMachineId !== undefined) {
-      return this.explicitMachineId;
+    if (this.explicitInstallationId !== undefined) {
+      return this.explicitInstallationId;
     }
 
     const identity = await getOrCreateInstallationId({
@@ -112,10 +132,8 @@ export class ShieldClient {
   }
 
   /**
-   * Verifies the configured license against signature, schema, product,
-   * expiration, installation binding, and required features.
-   *
-   * Never throws on license validation failures; returns a structured result.
+   * Verifies the configured license against keyring, signature, schema,
+   * clock rollback, expiration, product, installation, and required features.
    */
   public async verifyLicense(
     options: VerifyCallOptions = {},
@@ -123,17 +141,17 @@ export class ShieldClient {
     const now = options.now ?? this.nowProvider();
     const checkedAt = now.toISOString();
 
-    const resolvedPublicKey = await this.resolvePublicKeyPem();
-    if (!resolvedPublicKey.ok) {
+    const resolvedKeyring = await this.resolveKeyring();
+    if (!resolvedKeyring.ok) {
       return {
         valid: false,
-        code: "MISSING_PUBLIC_KEY",
-        message: resolvedPublicKey.message,
+        code: "MISSING_KEYRING",
+        message: resolvedKeyring.message,
         checkedAt,
       };
     }
 
-    const expectedMachineId = await this.getInstallationId();
+    const expectedInstallationId = await this.getInstallationId();
     const combinedFeatures = Array.from(
       new Set([
         ...this.baseRequiredFeatures,
@@ -142,11 +160,24 @@ export class ShieldClient {
     );
 
     const verifyOptions = {
-      publicKeyPem: resolvedPublicKey.pem,
+      keyring: resolvedKeyring.keyring,
       expectedProductId: this.productId,
-      expectedMachineId,
+      expectedInstallationId,
       requiredFeatures: combinedFeatures,
       now,
+      enforceClockRollback: this.enforceClockRollback,
+      clockState: {
+        productId: this.productId,
+        ...(this.installationDataDir !== undefined
+          ? { dataDir: this.installationDataDir }
+          : {}),
+        ...(this.clockStatePath !== undefined
+          ? { clockStatePath: this.clockStatePath }
+          : {}),
+        ...(this.clockRollbackToleranceMs !== undefined
+          ? { toleranceMs: this.clockRollbackToleranceMs }
+          : {}),
+      },
       ...(this.clockSkewMs !== undefined ? { clockSkewMs: this.clockSkewMs } : {}),
     };
 
@@ -167,7 +198,7 @@ export class ShieldClient {
   }
 
   /**
-   * Verifies the license and returns the verified license payload, or throws a typed ShieldError.
+   * Verifies the license and returns the verified payload, or throws ShieldError.
    */
   public async requireLicense(
     options: VerifyCallOptions = {},
@@ -196,30 +227,37 @@ export class ShieldClient {
     return result.valid;
   }
 
-  private async resolvePublicKeyPem(): Promise<
-    { ok: true; pem: string } | { ok: false; message: string }
+  private async resolveKeyring(): Promise<
+    { ok: true; keyring: TrustedKeyring } | { ok: false; message: string }
   > {
-    if (this.publicKey !== undefined) {
-      return { ok: true, pem: this.publicKey };
+    if (this.keyring !== undefined) {
+      return { ok: true, keyring: this.keyring };
     }
 
-    if (this.publicKeyPath !== undefined) {
-      const resolvedPath = path.resolve(this.publicKeyPath);
+    if (this.keyringPath !== undefined) {
+      const resolvedPath = path.resolve(this.keyringPath);
       try {
-        const pem = await readFile(resolvedPath, "utf8");
-        return { ok: true, pem };
+        const raw = await readFile(resolvedPath, "utf8");
+        const parsed = JSON.parse(raw) as unknown;
+        const asEnvelope = KeyringFileSchema.safeParse(parsed);
+        if (asEnvelope.success) {
+          return { ok: true, keyring: asEnvelope.data.keys };
+        }
+        return {
+          ok: false,
+          message: `Keyring file at ${resolvedPath} failed schema validation.`,
+        };
       } catch {
         return {
           ok: false,
-          message: `Could not read public key file at ${resolvedPath}.`,
+          message: `Could not read keyring file at ${resolvedPath}.`,
         };
       }
     }
 
     return {
       ok: false,
-      message: "Public verification key was not provided.",
+      message: "No trusted keyring or keyringPath was configured on ShieldClient.",
     };
   }
 }
-

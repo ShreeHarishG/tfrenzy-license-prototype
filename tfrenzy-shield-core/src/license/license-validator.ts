@@ -1,51 +1,65 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { decodeBase64UrlStrict } from "../crypto/signing.js";
+import {
+  canonicalizeJcsBytes,
+  decodeBase64UrlStrict,
+} from "../crypto/canonicalize.js";
 import {
   ED25519_SIGNATURE_BYTE_LENGTH,
-  tryParseEd25519PublicKey,
+  resolveKeyFromKeyring,
   verifyPayloadSignature,
+  type TrustedKeyring,
 } from "../crypto/verification.js";
 import {
-  ShieldError,
-  type ShieldErrorDetails,
-  type ShieldFailureCode,
+  checkAndAdvanceClockState,
+  type ClockStateOptions,
+} from "../state/clock-state.js";
+import type {
+  ShieldErrorDetails,
+  ShieldFailureCode,
 } from "./license-errors.js";
 import {
   LicensePayloadSchema,
   SUPPORTED_SCHEMA_VERSION,
   SignedLicenseEnvelopeSchema,
   type LicensePayload,
-  type SignedLicenseEnvelope,
 } from "./license-schema.js";
 
-const DEFAULT_CLOCK_SKEW_MS = 5 * 60 * 1000; // 5 minutes
+const DEFAULT_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 export interface VerifyLicenseOptions {
   /**
-   * Ed25519 public verification key in SPKI PEM format.
+   * Trusted public keyring mapping keyId -> PEM or { publicKey, status }.
    */
-  publicKeyPem: string | undefined | null;
+  keyring: TrustedKeyring | undefined | null;
   /**
    * Expected application/product identifier.
    */
   expectedProductId: string;
   /**
-   * Expected installation/machine identifier.
+   * Expected installation identifier.
    */
-  expectedMachineId: string;
+  expectedInstallationId: string;
   /**
-   * Features required by the caller for this verification check.
+   * Features required for this check.
    */
   requiredFeatures?: string[];
   /**
-   * Optional clock override for deterministic expiration tests.
+   * Optional clock override for deterministic tests.
    */
   now?: Date;
   /**
    * Allowed clock skew in milliseconds for issuedAt check. Defaults to 5 minutes.
    */
   clockSkewMs?: number;
+  /**
+   * Whether to enforce monotonic clock-rollback detection (defaults to true).
+   */
+  enforceClockRollback?: boolean;
+  /**
+   * Options for locating and tuning the monotonic clock-state file.
+   */
+  clockState?: ClockStateOptions;
 }
 
 export interface LicenseVerificationSuccess {
@@ -68,16 +82,6 @@ export type LicenseVerificationResult =
   | LicenseVerificationSuccess
   | LicenseVerificationFailure;
 
-export interface LicenseInspectionResult {
-  envelope: SignedLicenseEnvelope;
-  rawPayload: Record<string, unknown>;
-  payload: LicensePayload | null;
-  schemaValid: boolean;
-  signatureVerified: boolean;
-  signatureValid: boolean | null;
-  warnings: string[];
-}
-
 function fail(
   code: ShieldFailureCode,
   message: string,
@@ -91,30 +95,19 @@ function fail(
 }
 
 /**
- * Verifies a signed license JSON string against a public key and runtime constraints.
- *
- * Security property: The Ed25519 signature is verified over the exact decoded
- * payload bytes BEFORE parsing or trusting any payload fields.
+ * Verifies a signed v2.0 license.json string using RFC 8785 (JCS) canonicalization,
+ * keyId keyring lookup, Ed25519 signature verification, schema validation,
+ * monotonic clock-rollback detection, expiration, product, installation, and feature gates.
  */
-export function verifyLicenseJson(
+export async function verifyLicenseJson(
   rawLicenseJson: string,
   options: VerifyLicenseOptions,
-): LicenseVerificationResult {
+): Promise<LicenseVerificationResult> {
   const now = options.now ?? new Date();
   const checkedAt = now.toISOString();
   const clockSkewMs = options.clockSkewMs ?? DEFAULT_CLOCK_SKEW_MS;
 
-  // 1. Validate public key before processing untrusted license input.
-  const keyResult = tryParseEd25519PublicKey(options.publicKeyPem);
-  if (!keyResult.ok) {
-    return fail(
-      keyResult.reason === "missing" ? "MISSING_PUBLIC_KEY" : "INVALID_PUBLIC_KEY",
-      keyResult.message,
-      checkedAt,
-    );
-  }
-
-  // 2. Parse and validate the outer envelope structure.
+  // 1. Parse and validate outer envelope structure.
   let parsedEnvelopeRaw: unknown;
   try {
     parsedEnvelopeRaw = JSON.parse(rawLicenseJson);
@@ -130,25 +123,27 @@ export function verifyLicenseJson(
   if (!envelopeCheck.success) {
     return fail(
       "MALFORMED_LICENSE_ENVELOPE",
-      "License envelope structure is invalid or missing required fields.",
+      "License envelope must contain a payload object and signature string.",
       checkedAt,
       { issues: envelopeCheck.error.issues.map((i) => i.message) },
     );
   }
 
-  const envelope = envelopeCheck.data;
+  const { payload: untrustedPayload, signature } = envelopeCheck.data;
 
-  // 3. Decode exact payload bytes and signature bytes without re-serializing JSON.
-  const payloadBuffer = decodeBase64UrlStrict(envelope.payloadBytes);
-  if (!payloadBuffer || payloadBuffer.byteLength === 0) {
-    return fail(
-      "MALFORMED_LICENSE_ENVELOPE",
-      "License payloadBytes is not valid base64url data.",
-      checkedAt,
-    );
+  // 2. Look up the public key from the trusted keyring using payload.keyId.
+  const keyLookup = resolveKeyFromKeyring(
+    options.keyring,
+    untrustedPayload.keyId,
+  );
+  if (!keyLookup.ok) {
+    return fail(keyLookup.code, keyLookup.message, checkedAt, {
+      keyId: untrustedPayload.keyId ?? null,
+    });
   }
 
-  const signatureBuffer = decodeBase64UrlStrict(envelope.signature);
+  // 3. Decode detached signature strictly.
+  const signatureBuffer = decodeBase64UrlStrict(signature);
   if (
     !signatureBuffer ||
     signatureBuffer.byteLength !== ED25519_SIGNATURE_BYTE_LENGTH
@@ -160,11 +155,22 @@ export function verifyLicenseJson(
     );
   }
 
-  // 4. Verify Ed25519 signature over the exact decoded payload bytes FIRST.
+  // 4. Canonicalize payload via RFC 8785 (JCS) and verify Ed25519 signature FIRST.
+  let jcsBytes: Buffer;
+  try {
+    jcsBytes = canonicalizeJcsBytes(untrustedPayload);
+  } catch {
+    return fail(
+      "MALFORMED_PAYLOAD",
+      "License payload cannot be canonicalized per RFC 8785.",
+      checkedAt,
+    );
+  }
+
   const signatureOk = verifyPayloadSignature(
-    payloadBuffer,
+    jcsBytes,
     signatureBuffer,
-    keyResult.key,
+    keyLookup.key,
   );
   if (!signatureOk) {
     return fail(
@@ -174,35 +180,8 @@ export function verifyLicenseJson(
     );
   }
 
-  // 5. Only after cryptographic authenticity is confirmed, parse the payload JSON.
-  let rawPayload: unknown;
-  try {
-    rawPayload = JSON.parse(payloadBuffer.toString("utf8"));
-  } catch {
-    return fail(
-      "MALFORMED_PAYLOAD",
-      "Verified license payload bytes do not contain valid JSON.",
-      checkedAt,
-    );
-  }
-
-  if (
-    typeof rawPayload !== "object" ||
-    rawPayload === null ||
-    Array.isArray(rawPayload)
-  ) {
-    return fail(
-      "MALFORMED_PAYLOAD",
-      "License payload must be a JSON object.",
-      checkedAt,
-    );
-  }
-
-  const payloadRecord = rawPayload as Record<string, unknown>;
-
-  // 6. Explicitly check schemaVersion before full schema parse so unsupported versions
-  //    produce a dedicated, clear failure code.
-  if (typeof payloadRecord.schemaVersion !== "string") {
+  // 5. Signature is valid. Check schemaVersion explicitly before full schema parse.
+  if (typeof untrustedPayload.schemaVersion !== "string") {
     return fail(
       "MALFORMED_PAYLOAD",
       "License payload is missing schemaVersion.",
@@ -210,20 +189,20 @@ export function verifyLicenseJson(
     );
   }
 
-  if (payloadRecord.schemaVersion !== SUPPORTED_SCHEMA_VERSION) {
+  if (untrustedPayload.schemaVersion !== SUPPORTED_SCHEMA_VERSION) {
     return fail(
       "UNSUPPORTED_SCHEMA_VERSION",
-      `Unsupported license schema version "${payloadRecord.schemaVersion}". Expected "${SUPPORTED_SCHEMA_VERSION}".`,
+      `Unsupported license schema version "${untrustedPayload.schemaVersion}". Expected "${SUPPORTED_SCHEMA_VERSION}".`,
       checkedAt,
       {
         supportedSchemaVersion: SUPPORTED_SCHEMA_VERSION,
-        actualSchemaVersion: payloadRecord.schemaVersion,
+        actualSchemaVersion: untrustedPayload.schemaVersion,
       },
     );
   }
 
-  // 7. Validate full payload schema.
-  const payloadCheck = LicensePayloadSchema.safeParse(payloadRecord);
+  // 6. Validate strict v2.0 payload schema.
+  const payloadCheck = LicensePayloadSchema.safeParse(untrustedPayload);
   if (!payloadCheck.success) {
     const hasTimestampIssue = payloadCheck.error.issues.some(
       (issue) =>
@@ -246,6 +225,22 @@ export function verifyLicenseJson(
 
   const payload = payloadCheck.data;
 
+  // 7. Enforce monotonic clock-rollback detection before evaluating expiration.
+  if (options.enforceClockRollback !== false) {
+    const clockCheck = await checkAndAdvanceClockState(now, {
+      productId: options.expectedProductId,
+      ...options.clockState,
+    });
+    if (!clockCheck.ok) {
+      return fail(
+        clockCheck.code,
+        clockCheck.message,
+        checkedAt,
+        clockCheck.details,
+      );
+    }
+  }
+
   // 8. Validate runtime timestamps.
   const nowMs = now.getTime();
   const issuedMs = Date.parse(payload.issuedAt);
@@ -265,7 +260,7 @@ export function verifyLicenseJson(
       "LICENSE_EXPIRED",
       `License expired at ${payload.expiresAt}.`,
       checkedAt,
-      { expiresAt: payload.expiresAt, licenseId: payload.licenseId },
+      { expiresAt: payload.expiresAt },
     );
   }
 
@@ -282,15 +277,15 @@ export function verifyLicenseJson(
     );
   }
 
-  // 10. Validate machine/installation binding.
-  if (payload.machineId !== options.expectedMachineId) {
+  // 10. Validate installation binding.
+  if (payload.installationId !== options.expectedInstallationId) {
     return fail(
-      "MACHINE_MISMATCH",
-      "License is bound to a different machine or installation ID.",
+      "INSTALLATION_MISMATCH",
+      "License is bound to a different installation ID.",
       checkedAt,
       {
-        expectedMachineId: options.expectedMachineId,
-        actualMachineId: payload.machineId,
+        expectedInstallationId: options.expectedInstallationId,
+        actualInstallationId: payload.installationId,
       },
     );
   }
@@ -300,7 +295,7 @@ export function verifyLicenseJson(
     .map((f) => f.trim())
     .filter(Boolean);
   if (required.length > 0) {
-    const enabledSet = new Set(payload.enabledFeatures);
+    const enabledSet = new Set(payload.features);
     const missingFeatures = required.filter((f) => !enabledSet.has(f));
     if (missingFeatures.length > 0) {
       return fail(
@@ -309,7 +304,7 @@ export function verifyLicenseJson(
         checkedAt,
         {
           missingFeatures,
-          enabledFeatures: payload.enabledFeatures,
+          enabledFeatures: payload.features,
         },
       );
     }
@@ -318,14 +313,14 @@ export function verifyLicenseJson(
   return {
     valid: true,
     code: "VALID",
-    message: "License signature and constraints verified successfully.",
+    message: "License signature, keyId, clock state, and constraints verified successfully.",
     license: payload,
     checkedAt,
   };
 }
 
 /**
- * Reads a license file from disk and verifies it. Never throws on missing/unreadable files.
+ * Reads a license.json file from disk and verifies it.
  */
 export async function verifyLicenseFile(
   licensePath: string,
@@ -357,109 +352,3 @@ export async function verifyLicenseFile(
 
   return verifyLicenseJson(rawText, options);
 }
-
-/**
- * Inspects a license envelope for developer diagnostics.
- * If publicKeyPem is provided, cryptographically verifies the signature.
- * Otherwise marks signatureVerified=false and includes a warning.
- */
-export function inspectLicenseJson(
-  rawLicenseJson: string,
-  publicKeyPem?: string,
-): LicenseInspectionResult {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawLicenseJson);
-  } catch {
-    throw new ShieldError(
-      "MALFORMED_LICENSE_ENVELOPE",
-      "License file is not valid JSON.",
-    );
-  }
-
-  const envelopeCheck = SignedLicenseEnvelopeSchema.safeParse(parsed);
-  if (!envelopeCheck.success) {
-    throw new ShieldError(
-      "MALFORMED_LICENSE_ENVELOPE",
-      "License envelope structure is invalid.",
-      { issues: envelopeCheck.error.issues.map((i) => i.message) },
-    );
-  }
-
-  const envelope = envelopeCheck.data;
-  const payloadBuffer = decodeBase64UrlStrict(envelope.payloadBytes);
-  const signatureBuffer = decodeBase64UrlStrict(envelope.signature);
-
-  if (!payloadBuffer || !signatureBuffer) {
-    throw new ShieldError(
-      "MALFORMED_LICENSE_ENVELOPE",
-      "License envelope contains invalid base64url encoding.",
-    );
-  }
-
-  const warnings: string[] = [];
-  let signatureVerified = false;
-  let signatureValid: boolean | null = null;
-
-  if (publicKeyPem !== undefined) {
-    const keyResult = tryParseEd25519PublicKey(publicKeyPem);
-    if (!keyResult.ok) {
-      throw new ShieldError(
-        keyResult.reason === "missing"
-          ? "MISSING_PUBLIC_KEY"
-          : "INVALID_PUBLIC_KEY",
-        keyResult.message,
-      );
-    }
-    signatureVerified = true;
-    signatureValid = verifyPayloadSignature(
-      payloadBuffer,
-      signatureBuffer,
-      keyResult.key,
-    );
-    if (!signatureValid) {
-      warnings.push("Signature verification FAILED: payload is untrusted.");
-    }
-  } else {
-    warnings.push(
-      "No public key provided; payload displayed below has NOT been cryptographically verified.",
-    );
-  }
-
-  let rawPayloadObj: unknown;
-  try {
-    rawPayloadObj = JSON.parse(payloadBuffer.toString("utf8"));
-  } catch {
-    throw new ShieldError(
-      "MALFORMED_PAYLOAD",
-      "License payload bytes do not contain valid JSON.",
-    );
-  }
-
-  if (
-    typeof rawPayloadObj !== "object" ||
-    rawPayloadObj === null ||
-    Array.isArray(rawPayloadObj)
-  ) {
-    throw new ShieldError(
-      "MALFORMED_PAYLOAD",
-      "License payload must be a JSON object.",
-    );
-  }
-
-  const schemaCheck = LicensePayloadSchema.safeParse(rawPayloadObj);
-  if (!schemaCheck.success) {
-    warnings.push("Payload does not conform to supported schema v1.0.");
-  }
-
-  return {
-    envelope,
-    rawPayload: rawPayloadObj as Record<string, unknown>,
-    payload: schemaCheck.success ? schemaCheck.data : null,
-    schemaValid: schemaCheck.success,
-    signatureVerified,
-    signatureValid,
-    warnings,
-  };
-}
-

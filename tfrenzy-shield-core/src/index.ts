@@ -1,24 +1,17 @@
 export {
-  computePublicKeyFingerprint,
-  generateAndSaveKeyPair,
-  generateEd25519KeyPair,
-  parseEd25519PrivateKeyObject,
-  parseEd25519PublicKeyObject,
-  type Ed25519KeyPair,
-  type SaveKeyPairOptions,
-  type SavedKeyPairResult,
-} from "./crypto/key-generation.js";
-export {
-  canonicalizeJson,
+  canonicalizeJcsBytes,
   decodeBase64UrlStrict,
-  encodeBase64Url,
-  signPayloadBytes,
-} from "./crypto/signing.js";
+} from "./crypto/canonicalize.js";
 export {
   ED25519_SIGNATURE_BYTE_LENGTH,
+  resolveKeyFromKeyring,
   tryParseEd25519PublicKey,
   verifyPayloadSignature,
+  type KeyLookupResult,
+  type KeyStatus,
   type PublicKeyParseResult,
+  type TrustedKeyEntry,
+  type TrustedKeyring,
 } from "./crypto/verification.js";
 export {
   generateInstallationId,
@@ -37,33 +30,20 @@ export {
   type ShieldVerificationCode,
 } from "./license/license-errors.js";
 export {
-  createLicensePayload,
-  generateSignedLicense,
-  readLicenseFileText,
-  signLicensePayload,
-  signRawLicensePayload,
-  writeLicenseFile,
-  type CreateLicenseInput,
-} from "./license/license-generator.js";
-export {
   isValidIsoTimestamp,
   IsoTimestampSchema,
-  LICENSE_ENVELOPE_FORMAT,
-  LICENSE_PAYLOAD_ENCODING,
-  LICENSE_SIGNATURE_ALGORITHM,
+  KeyringEntrySchema,
+  KeyringFileSchema,
   LicensePayloadSchema,
-  LicenseTypeSchema,
   SignedLicenseEnvelopeSchema,
   SUPPORTED_SCHEMA_VERSION,
+  type KeyringFile,
   type LicensePayload,
-  type LicenseType,
   type SignedLicenseEnvelope,
 } from "./license/license-schema.js";
 export {
-  inspectLicenseJson,
   verifyLicenseFile,
   verifyLicenseJson,
-  type LicenseInspectionResult,
   type LicenseVerificationFailure,
   type LicenseVerificationResult,
   type LicenseVerificationSuccess,
@@ -74,4 +54,12 @@ export {
   type ShieldClientOptions,
   type VerifyCallOptions,
 } from "./sdk/shield-client.js";
-
+export {
+  checkAndAdvanceClockState,
+  DEFAULT_CLOCK_ROLLBACK_TOLERANCE_MS,
+  getClockStatePath,
+  readClockState,
+  type ClockCheckResult,
+  type ClockStateOptions,
+  type ClockStateRecord,
+} from "./state/clock-state.js";
