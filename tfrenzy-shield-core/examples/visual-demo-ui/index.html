@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TFrenzy Shield Core — Desktop App</title>
+  <style>
+    :root {
+      --sidebar-bg: #0f172a;
+      --sidebar-hover: #1e293b;
+      --sidebar-active: #312e81;
+      --bg: #eef2f7;
+      --panel: #ffffff;
+      --border: #d8e0ec;
+      --text: #141e30;
+      --muted: #5b6880;
+      --vendor: #4338ca;
+      --client: #0f766e;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --bad: #b91c1c;
+      --bad-bg: #fee2e2;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    .app-shell {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      grid-template-rows: 1fr 28px;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* LEFT SIDEBAR */
+    .sidebar {
+      grid-row: 1;
+      grid-column: 1;
+      background: var(--sidebar-bg);
+      color: #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      padding: 14px 12px;
+      overflow-y: auto;
+      border-right: 1px solid #1e293b;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 8px 14px;
+      border-bottom: 1px solid #1e293b;
+      margin-bottom: 12px;
+    }
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #6366f1, #0d9488);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .brand-title { font-size: 14px; font-weight: 700; color: #fff; }
+    .brand-sub { font-size: 11px; color: #94a3b8; }
+
+    .nav-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      padding: 8px 8px 4px;
+    }
+
+    .nav-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      color: #cbd5e1;
+      padding: 9px 10px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-bottom: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .nav-btn:hover { background: var(--sidebar-hover); color: #fff; }
+    .nav-btn.active { background: var(--sidebar-active); color: #fff; }
+
+    .scenario-btn {
+      width: 100%;
+      text-align: left;
+      background: #172033;
+      border: 1px solid #26324a;
+      color: #cbd5e1;
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      margin-bottom: 5px;
+    }
+    .scenario-btn:hover { background: #1e293b; border-color: #475569; color: #fff; }
+    .scenario-btn.good { border-left: 3px solid #22c55e; }
+    .scenario-btn.attack { border-left: 3px solid #ef4444; }
+
+    .sidebar-tip {
+      margin-top: auto;
+      padding: 10px;
+      border-radius: 8px;
+      background: #172033;
+      border: 1px solid #26324a;
+      font-size: 11.5px;
+      color: #94a3b8;
+      line-height: 1.4;
+    }
+
+    /* MAIN WORKSPACE */
+    .workspace {
+      grid-row: 1;
+      grid-column: 2;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .topbar {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .narrator-pill {
+      font-size: 12.5px;
+      color: #334155;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 7px;
+      flex: 1;
+    }
+
+    .panes {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      padding: 14px;
+      overflow-y: auto;
+    }
+    .panes.single-vendor { grid-template-columns: 1fr; }
+    .panes.single-client { grid-template-columns: 1fr; }
+    .hidden { display: none !important; }
+
+    .app-window {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+    }
+
+    .window-titlebar {
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 700;
+      background: #f8fafc;
+    }
+    .window-titlebar.vendor { border-top: 3px solid var(--vendor); color: var(--vendor); }
+    .window-titlebar.client { border-top: 3px solid var(--client); color: var(--client); }
+
+    .window-body {
+      padding: 14px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .section-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 12px;
+      background: #fcfdff;
+    }
+    .section-box h3 {
+      margin: 0 0 4px;
+      font-size: 13.5px;
+    }
+    .section-sub {
+      margin: 0 0 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .row2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #334155;
+      margin: 6px 0 3px;
+    }
+    input[type="text"], select {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12.5px;
+      background: #fff;
+    }
+
+    .checks {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 4px 0 8px;
+    }
+    .checks label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin: 0;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    button.action {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 7px 11px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.action.primary { background: var(--vendor); border-color: var(--vendor); color: #fff; }
+    button.action.client { background: var(--client); border-color: var(--client); color: #fff; }
+    button.action.danger { color: var(--bad); border-color: #fca5a5; }
+    button.action:hover { opacity: 0.92; }
+
+    .mono {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 6px;
+      padding: 9px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 155px;
+      overflow-y: auto;
+      margin-top: 8px;
+    }
+
+    /* CLIENT SIMULATOR APP INSIDE RIGHT WINDOW */
+    .client-app-tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }
+    .tab-btn {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active { background: var(--client); border-color: var(--client); color: #fff; }
+
+    .status-card {
+      border-radius: 8px;
+      padding: 11px 12px;
+      font-size: 12.5px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      margin-bottom: 10px;
+    }
+    .status-card.ok { background: var(--ok-bg); border-color: #86efac; color: var(--ok); }
+    .status-card.bad { background: var(--bad-bg); border-color: #fca5a5; color: var(--bad); }
+
+    .pipeline {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .pipeline li {
+      font-size: 11.5px;
+      padding: 5px 8px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      display: flex;
+      justify-content: space-between;
+    }
+    .pipeline li.pass { background: var(--ok-bg); border-color: #86efac; color: var(--ok); font-weight: 600; }
+    .pipeline li.fail { background: var(--bad-bg); border-color: #fca5a5; color: var(--bad); font-weight: 700; }
+    .pipeline li.skip { opacity: 0.5; }
+
+    /* STATUS BAR */
+    .statusbar {
+      grid-row: 2;
+      grid-column: 1 / 3;
+      background: #1e293b;
+      color: #cbd5e1;
+      font-size: 11.5px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid #334155;
+    }
+    .statusbar code { color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">S</div>
+        <div>
+          <div class="brand-title">TFrenzy Shield</div>
+          <div class="brand-sub">Desktop Licensing POC v0.1</div>
+        </div>
+      </div>
+
+      <div class="nav-label">Workspace View</div>
+      <button id="nav-split" class="nav-btn active" onclick="setView('split')">Split View (Both Sides)</button>
+      <button id="nav-vendor" class="nav-btn" onclick="setView('vendor')">Vendor Studio Only</button>
+      <button id="nav-client" class="nav-btn" onclick="setView('client')">Protected App Only</button>
+
+      <div class="nav-label" style="margin-top:10px;">1-Click Mentor Demos</div>
+      <button class="scenario-btn good" onclick="runPreset('valid')">1. Valid Startup (Allowed)</button>
+      <button class="scenario-btn attack" onclick="runPreset('tamper')">2. Hacker Edits License</button>
+      <button class="scenario-btn attack" onclick="runPreset('expired')">3. Expired License</button>
+      <button class="scenario-btn attack" onclick="runPreset('wrongMachine')">4. Copied to Machine B</button>
+      <button class="scenario-btn attack" onclick="runPreset('wrongProduct')">5. Wrong Product App</button>
+      <button class="scenario-btn attack" onclick="runPreset('missingFeature')">6. Locked Feature (ai-export)</button>
+
+      <div class="sidebar-tip">
+        <strong>How it connects:</strong><br/>
+        Vendor stamps <code>license.json</code> with a secret Private Key. Client App checks it offline using only the Public Key.
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="workspace">
+      <div class="topbar">
+        <div id="narrator" class="narrator-pill">
+          Ready. Click <strong>1. Valid Startup (Allowed)</strong> on the left sidebar to walk through the demo.
+        </div>
+        <button class="action" onclick="refreshState()">Refresh</button>
+      </div>
+
+      <div id="panes" class="panes">
+        <!-- VENDOR WINDOW -->
+        <section id="vendorPane" class="app-window">
+          <div class="window-titlebar vendor">
+            <span>VENDOR WINDOW — TFrenzy License Studio</span>
+            <span id="vendorBadge" style="font-weight:500;">Offline Issuer</span>
+          </div>
+          <div class="window-body">
+            <div class="section-box">
+              <h3>1. Signing Keys (Ed25519)</h3>
+              <p class="section-sub">Private key stays on TFrenzy's computer. Only the Public key is shipped inside the app.</p>
+              <div class="btn-row">
+                <button class="action primary" onclick="generateKeys()">Generate / Rotate Key Pair</button>
+              </div>
+              <div id="keysInfo" class="status-card" style="margin-top:8px; margin-bottom:0;">Checking keys...</div>
+            </div>
+
+            <div class="section-box">
+              <h3>2. Issue Signed License (<code>license.json</code>)</h3>
+              <p class="section-sub">Bind a customer's license to a specific product, machine ID, expiry date, and feature set.</p>
+
+              <div class="row2">
+                <div>
+                  <label for="issueProduct">Product ID</label>
+                  <input id="issueProduct" type="text" value="tfrenzy-demo-app" />
+                </div>
+                <div>
+                  <label for="issueCustomer">Customer ID</label>
+                  <input id="issueCustomer" type="text" value="cust_acme_corp" />
+                </div>
+              </div>
+
+              <div class="row2">
+                <div>
+                  <label for="issueMachine">Target Installation</label>
+                  <select id="issueMachine">
+                    <option value="A">Machine A (Registered PC)</option>
+                    <option value="B">Machine B (Other PC)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="issueExpiry">Validity</label>
+                  <select id="issueExpiry">
+                    <option value="valid">Valid (90 Days)</option>
+                    <option value="expired">Expired (2024)</option>
+                  </select>
+                </div>
+              </div>
+
+              <label>Enabled Features</label>
+              <div class="checks">
+                <label><input type="checkbox" name="issueFeature" value="core" checked /> core</label>
+                <label><input type="checkbox" name="issueFeature" value="analytics" checked /> analytics</label>
+                <label><input type="checkbox" name="issueFeature" value="ai-export" /> ai-export</label>
+              </div>
+
+              <div class="btn-row">
+                <button class="action primary" onclick="issueLicense()">Sign &amp; Export license.json</button>
+                <button class="action danger" onclick="tamperLicense()">Simulate Tampering</button>
+              </div>
+
+              <div id="licenseBox" class="mono">No license issued yet.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PROTECTED CLIENT APP WINDOW -->
+        <section id="clientPane" class="app-window">
+          <div class="window-titlebar client">
+            <span>CLIENT WINDOW — TFrenzy Protected App</span>
+            <span id="clientAppBadge">Locked</span>
+          </div>
+          <div class="window-body">
+            <div class="section-box">
+              <h3>3. Customer Machine Environment</h3>
+              <div class="row2">
+                <div>
+                  <label for="runMachine">Running On Machine</label>
+                  <select id="runMachine">
+                    <option value="A">Machine A</option>
+                    <option value="B">Machine B (Different PC)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="runProduct">App Product ID</label>
+                  <input id="runProduct" type="text" value="tfrenzy-demo-app" />
+                </div>
+              </div>
+              <div style="font-size:11px; color:var(--muted); margin-top:6px;">
+                Machine A ID: <code id="machineAId">...</code><br/>
+                Machine B ID: <code id="machineBId">...</code>
+              </div>
+            </div>
+
+            <div class="section-box">
+              <h3>4. Launch App or Open Protected Feature</h3>
+              <div class="client-app-tabs">
+                <button id="tab-core" class="tab-btn active" onclick="launchFeature('core')">Core App</button>
+                <button id="tab-analytics" class="tab-btn" onclick="launchFeature('analytics')">Analytics Module</button>
+                <button id="tab-ai-export" class="tab-btn" onclick="launchFeature('ai-export')">AI Export Module</button>
+              </div>
+
+              <div id="verifyBanner" class="status-card">
+                Click a module tab above (or a scenario on the left) to run <code>ShieldClient.verifyLicense()</code>.
+              </div>
+
+              <ul class="pipeline">
+                <li id="step-key">1. Public Key <span>-</span></li>
+                <li id="step-env">2. Envelope <span>-</span></li>
+                <li id="step-sig">3. Ed25519 Sig <span>-</span></li>
+                <li id="step-ver">4. Schema v1.0 <span>-</span></li>
+                <li id="step-exp">5. Expiration <span>-</span></li>
+                <li id="step-prod">6. Product ID <span>-</span></li>
+                <li id="step-mach">7. Machine ID <span>-</span></li>
+                <li id="step-feat">8. Feature Gate <span>-</span></li>
+              </ul>
+
+              <div id="verifyJson" class="mono">Waiting for app launch...</div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- BOTTOM STATUS BAR -->
+    <footer class="statusbar">
+      <span id="statusLeft">Keys: Checking... | Engine: Node.js native Ed25519 (Offline)</span>
+      <span id="statusRight">Last Check: Not run</span>
+    </footer>
+  </div>
+
+  <script>
+    let activeFeatureTab = "core";
+
+    async function api(url, method = "GET", body) {
+      const res = await fetch(url, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return res.json();
+    }
+
+    function setView(mode) {
+      const panes = document.getElementById("panes");
+      const vendor = document.getElementById("vendorPane");
+      const client = document.getElementById("clientPane");
+      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+      document.getElementById("nav-" + mode).classList.add("active");
+
+      if (mode === "split") {
+        panes.className = "panes";
+        vendor.classList.remove("hidden");
+        client.classList.remove("hidden");
+      } else if (mode === "vendor") {
+        panes.className = "panes single-vendor";
+        vendor.classList.remove("hidden");
+        client.classList.add("hidden");
+      } else {
+        panes.className = "panes single-client";
+        vendor.classList.add("hidden");
+        client.classList.remove("hidden");
+      }
+    }
+
+    function setNarrator(html) {
+      document.getElementById("narrator").innerHTML = html;
+    }
+
+    function renderState(state) {
+      const keysInfo = document.getElementById("keysInfo");
+      if (state.keysReady) {
+        keysInfo.className = "status-card ok";
+        keysInfo.innerHTML =
+          "<strong>Signing Keys Active</strong> — Fingerprint: <code>sha256:" +
+          state.publicKeyFingerprint.slice(0, 20) + "...</code><br/><small>" + state.privateKeyNote + "</small>";
+        document.getElementById("statusLeft").innerHTML =
+          "Keys: <code>Ready</code> | Machine A: <code>" + state.machines.A.slice(0, 14) + "...</code> | Offline Ed25519";
+      } else {
+        keysInfo.className = "status-card";
+        keysInfo.innerHTML = "No keys yet. Click <strong>Generate / Rotate Key Pair</strong>.";
+        document.getElementById("statusLeft").textContent = "Keys: Not generated | Offline Ed25519";
+      }
+
+      document.getElementById("machineAId").textContent = state.machines.A;
+      document.getElementById("machineBId").textContent = state.machines.B;
+
+      const licBox = document.getElementById("licenseBox");
+      licBox.textContent = state.currentLicense
+        ? JSON.stringify(state.currentLicense, null, 2)
+        : "No license issued yet.";
+    }
+
+    function renderPipeline(code) {
+      const order = [
+        { id: "step-key", failCodes: ["MISSING_PUBLIC_KEY", "INVALID_PUBLIC_KEY"] },
+        { id: "step-env", failCodes: ["LICENSE_FILE_NOT_FOUND", "LICENSE_FILE_READ_ERROR", "MALFORMED_LICENSE_ENVELOPE"] },
+        { id: "step-sig", failCodes: ["INVALID_SIGNATURE"] },
+        { id: "step-ver", failCodes: ["MALFORMED_PAYLOAD", "UNSUPPORTED_SCHEMA_VERSION", "INVALID_TIMESTAMP"] },
+        { id: "step-exp", failCodes: ["LICENSE_NOT_YET_VALID", "LICENSE_EXPIRED"] },
+        { id: "step-prod", failCodes: ["PRODUCT_MISMATCH"] },
+        { id: "step-mach", failCodes: ["MACHINE_MISMATCH"] },
+        { id: "step-feat", failCodes: ["FEATURE_NOT_ENABLED"] },
+      ];
+
+      let failed = false;
+      for (const step of order) {
+        const el = document.getElementById(step.id);
+        if (failed) {
+          el.className = "skip";
+          el.querySelector("span").textContent = "SKIP";
+        } else if (step.failCodes.includes(code)) {
+          el.className = "fail";
+          el.querySelector("span").textContent = "FAIL";
+          failed = true;
+        } else {
+          el.className = "pass";
+          el.querySelector("span").textContent = "PASS";
+        }
+      }
+    }
+
+    async function refreshState() {
+      const state = await api("/api/state");
+      renderState(state);
+    }
+
+    async function generateKeys() {
+      const res = await api("/api/keys/generate", "POST", {});
+      renderState(res.state);
+      setNarrator("<strong>Keys Generated:</strong> Private key saved on Vendor side. Only the Public key is shared with the Client App.");
+    }
+
+    function getSelectedFeatures() {
+      return Array.from(document.querySelectorAll('input[name="issueFeature"]:checked')).map((el) => el.value);
+    }
+
+    async function issueLicense() {
+      const res = await api("/api/license/issue", "POST", {
+        productId: document.getElementById("issueProduct").value,
+        customerId: document.getElementById("issueCustomer").value,
+        machine: document.getElementById("issueMachine").value,
+        expired: document.getElementById("issueExpiry").value === "expired",
+        features: getSelectedFeatures(),
+      });
+      if (!res.ok) {
+        alert(res.error);
+        return;
+      }
+      renderState(res.state);
+      setNarrator("<strong>License Signed:</strong> Vendor stamped <code>license.json</code> with Ed25519. Now test launching the Client App on the right.");
+    }
+
+    async function tamperLicense() {
+      const res = await api("/api/license/tamper", "POST", {});
+      if (!res.ok) {
+        alert(res.error);
+        return;
+      }
+      renderState(res.state);
+      setNarrator("<strong>Tampering Simulated:</strong> Payload edited without TFrenzy's private key (expiry changed to 2099). Watch the Client App reject it.");
+    }
+
+    async function launchFeature(featureName) {
+      activeFeatureTab = featureName;
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      document.getElementById("tab-" + featureName).classList.add("active");
+
+      const machine = document.getElementById("runMachine").value;
+      const productId = document.getElementById("runProduct").value;
+      const requiredFeatures = featureName === "core" ? ["core"] : ["core", featureName];
+
+      const res = await api("/api/app/verify", "POST", {
+        machine,
+        productId,
+        requiredFeatures,
+      });
+
+      const v = res.verification;
+      const banner = document.getElementById("verifyBanner");
+      const badge = document.getElementById("clientAppBadge");
+      if (v.valid) {
+        banner.className = "status-card ok";
+        banner.innerHTML =
+          "<strong>UNLOCKED — " + featureName.toUpperCase() + " MODULE RUNNING</strong><br/>" +
+          "Customer: <strong>" + v.license.customerId + "</strong> | Machine " + res.machineUsed +
+          " | Enabled: <code>" + v.license.enabledFeatures.join(", ") + "</code>";
+        badge.textContent = "Unlocked (" + v.license.customerId + ")";
+        document.getElementById("statusRight").textContent = "Last Check: VALID (" + featureName + ")";
+      } else {
+        banner.className = "status-card bad";
+        banner.innerHTML =
+          "<strong>ACCESS DENIED (" + v.code + ")</strong><br/>" + v.message;
+        badge.textContent = "Blocked (" + v.code + ")";
+        document.getElementById("statusRight").textContent = "Last Check: BLOCKED (" + v.code + ")";
+      }
+
+      renderPipeline(v.code);
+      document.getElementById("verifyJson").textContent = JSON.stringify(res, null, 2);
+    }
+
+    async function runPreset(name) {
+      const current = await api("/api/state");
+      if (!current.keysReady) {
+        await api("/api/keys/generate", "POST", {});
+      }
+
+      document.getElementById("issueProduct").value = "tfrenzy-demo-app";
+      document.getElementById("issueCustomer").value = "cust_acme_corp";
+      document.getElementById("issueMachine").value = "A";
+      document.getElementById("issueExpiry").value = "valid";
+      document.querySelectorAll('input[name="issueFeature"]').forEach((cb) => {
+        cb.checked = cb.value === "core" || cb.value === "analytics";
+      });
+      document.getElementById("runMachine").value = "A";
+      document.getElementById("runProduct").value = "tfrenzy-demo-app";
+
+      if (name === "valid") {
+        await issueLicense();
+        await launchFeature("analytics");
+        setNarrator("<strong>1. Valid Startup:</strong> License signed for Machine A with <code>core</code> + <code>analytics</code>. All 8 checks pass and Analytics opens.");
+      } else if (name === "tamper") {
+        await issueLicense();
+        await tamperLicense();
+        await launchFeature("core");
+        setNarrator("<strong>2. Tamper Attack:</strong> Someone modified <code>license.json</code> to fake a 2099 expiry. Step 3 (Ed25519 Signature) catches it immediately.");
+      } else if (name === "expired") {
+        document.getElementById("issueExpiry").value = "expired";
+        await issueLicense();
+        await launchFeature("core");
+        setNarrator("<strong>3. Expired License:</strong> Signature is real (Steps 1-4 pass), but Step 5 sees the 2024 expiry date and blocks the app.");
+      } else if (name === "wrongMachine") {
+        await issueLicense();
+        document.getElementById("runMachine").value = "B";
+        await launchFeature("core");
+        setNarrator("<strong>4. Copied to Machine B:</strong> Valid license copied from Machine A to Machine B. Step 7 detects the wrong Installation ID and blocks startup.");
+      } else if (name === "wrongProduct") {
+        document.getElementById("issueProduct").value = "tfrenzy-other-product";
+        await issueLicense();
+        await launchFeature("core");
+        setNarrator("<strong>5. Wrong Product:</strong> License belongs to <code>tfrenzy-other-product</code>, so <code>tfrenzy-demo-app</code> rejects it at Step 6.");
+      } else if (name === "missingFeature") {
+        await issueLicense();
+        await launchFeature("ai-export");
+        setNarrator("<strong>6. Locked Feature:</strong> Machine A has a valid license, but only for <code>core</code> and <code>analytics</code>. Opening <code>ai-export</code> is blocked at Step 8.");
+      }
+    }
+
+    refreshState();
+  </script>
+</body>
+</html>

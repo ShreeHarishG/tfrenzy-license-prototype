@@ -1,0 +1,39 @@
+{
+  "name": "tfrenzy-shield-core",
+  "version": "0.1.0",
+  "description": "Standalone Node.js software licensing protection POC using Ed25519 signatures",
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "bin": {
+    "shield": "./dist/src/cli/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "shield": "node dist/src/cli/index.js",
+    "demo:issue": "node dist/examples/license-issuer/issue-demo-licenses.js",
+    "demo:app": "node dist/examples/protected-node-app/index.js",
+    "demo:scenarios": "node dist/examples/protected-node-app/run-scenarios.js",
+    "demo:ui": "node dist/examples/visual-demo-ui/server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.3",
+    "vitest": "^4.1.0"
+  }
+}

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+keys/*.pem
+keys/*.key
+!keys/.gitkeep
+*.lic.json
+demo-artifacts/
+.shield-demo/
+coverage/
+
