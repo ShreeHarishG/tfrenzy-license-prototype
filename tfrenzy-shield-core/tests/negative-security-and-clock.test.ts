@@ -44,16 +44,14 @@ describe("Negative Security Cases & Clock-Rollback Detection", () => {
         installationId: "inst_abc_001",
         issuedAt: "2026-11-01T00:00:00.000Z",
         expiresAt: "2027-01-01T00:00:00.000Z",
-        features: ["core", "analytics"],
       },
       keys.privateKey,
     );
   }
 
-  it("rejects modified payload fields (altered expiresAt or features)", async () => {
+  it("rejects modified payload fields (altered expiresAt)", async () => {
     const lic = validLicenseObj();
     lic.payload.expiresAt = "2099-01-01T00:00:00.000Z";
-    lic.payload.features = ["core", "analytics", "ai-export"];
 
     const res = await verifyLicenseJson(JSON.stringify(lic), {
       keyring,
@@ -129,19 +127,6 @@ describe("Negative Security Cases & Clock-Rollback Detection", () => {
     expect(res.code).toBe("INSTALLATION_MISMATCH");
   });
 
-  it("rejects missing/unlicensed feature check", async () => {
-    const res = await verifyLicenseJson(JSON.stringify(validLicenseObj()), {
-      keyring,
-      expectedProductId: "tfrenzy-demo-app",
-      expectedInstallationId: "inst_abc_001",
-      requiredFeatures: ["core", "ai-export"],
-      enforceClockRollback: false,
-      now: baseNow,
-    });
-    expect(res.valid).toBe(false);
-    expect(res.code).toBe("FEATURE_NOT_ENABLED");
-  });
-
   it("rejects malformed or missing license.json", async () => {
     const malformed = await verifyLicenseJson("{not-json", {
       keyring,
@@ -183,22 +168,18 @@ describe("Negative Security Cases & Clock-Rollback Detection", () => {
       now: () => currentTime,
     });
 
-    // First verification advances lastSeenAt to 2026-12-10T12:00:00Z
     const first = await client.verifyLicense();
     expect(first.valid).toBe(true);
 
-    // User rolls system clock backward by 5 days to bypass upcoming expiration
     currentTime = new Date("2026-12-05T12:00:00.000Z");
     const rolledBack = await client.verifyLicense();
     expect(rolledBack.valid).toBe(false);
     expect(rolledBack.code).toBe("CLOCK_ROLLBACK_DETECTED");
 
-    // Moving clock forward again recovers cleanly
     currentTime = new Date("2026-12-11T00:00:00.000Z");
     const recovered = await client.verifyLicense();
     expect(recovered.valid).toBe(true);
 
-    // Corrupted clock-state.json fails safely
     await writeFile(path.join(dir, "clock-state.json"), "{corrupted", "utf8");
     const corrupted = await client.verifyLicense();
     expect(corrupted.valid).toBe(false);

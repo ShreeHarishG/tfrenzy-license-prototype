@@ -1,8 +1,12 @@
-# TFrenzy Software Licensing SDK — v0.2 (Hardened Cross-Language Offline SDK)
+# TFrenzy Software Licensing SDK — v0.22 (Hikvision-Style Token Activation, Recovery & Offline SDK)
 
-TFrenzy Shield **v0.2** is a hardened, offline software licensing system built with **Ed25519** signatures and **RFC 8785 JSON Canonicalization Scheme (JCS)** for **Node.js** and **Python**.
+TFrenzy Shield **v0.22** builds on v0.2 (Ed25519 + RFC 8785 JCS + `keyId` rotation + clock-rollback detection) by adding a **Hikvision-style encrypted challenge/response token flow** and **Client Activation & Recovery UIs** so no `.json` license files need to be emailed back and forth:
 
-- **v0.2 Scope:** RFC 8785 JCS canonicalization, `keyId` key-rotation & revocation support, local monotonic clock-rollback detection, clean separation between Issuer CLI and Client SDK (`@tfrenzy/shield-core`), a separate `protected-demo-app`, and a compatible Python verifier (`tfrenzy_shield`).
+- **v0.22 Features:**
+  - **Compact Encrypted + Signed Tokens (Zero File Transfer):** Client UI generates a copyable Request Code (`TFREQ1...` carrying its X25519 public key + one-time `challengeNonce`). Vendor Studio replies with a single encrypted & Ed25519-signed token (`TFLIC2...` for license activation, `TFRST2...` for single-use password reset, `TFKEY2...` for key rotation/revocation).
+  - **Client Self-Service UIs:** Drop-in `require_licensed_streamlit_ui(...)` for Python/Streamlit apps and `--ui` Client Activation Window for Node.js (`protected-demo-app`).
+  - **Lightweight Client Footprint:** Zero new npm or pip dependencies added.
+  - **Backward Compatible:** Classic v2.0 `license.json` files continue to work alongside `TFLIC2...` tokens.
 - **Out of Scope (Phase 3):** Cloud activation server, online seat enforcement, and remote telemetry.
 
 ---
@@ -56,8 +60,7 @@ tfrenzy-license-prototype/
     "productId": "tfrenzy-demo-app",
     "installationId": "inst_4f1d2e3c-8a9b-4c12-9abc-1234567890ab",
     "issuedAt": "2026-11-26T14:45:00.000Z",
-    "expiresAt": "2027-02-24T14:45:00.000Z",
-    "features": ["analytics", "core"]
+    "expiresAt": "2027-02-24T14:45:00.000Z"
   },
   "signature": "<base64url Ed25519 signature over RFC 8785 JCS UTF-8 bytes of payload>"
 }
@@ -78,22 +81,21 @@ Trusted `keyring.json` distributed with client apps (public keys only):
 
 ---
 
-## 3A. Vendor Desktop Application (No-Code GUI for Issuing & Access Control)
+## 3A. Vendor Desktop Application (v0.22 Hikvision-Style Token Studio)
 
-For non-technical / day-to-day vendor operations (generating keys, pasting a client's Installation ID, selecting allowed features, downloading `license.json` & `keyring.json`, or revoking/reactivating keys):
+Double-click **`Launch-Vendor-App.cmd`** (or run `npm --prefix issuer-cli run ui`) to open **TFrenzy Vendor Studio**:
 
-**Option 1 — Double-click on Windows:**
-Double-click `Launch-Vendor-App.cmd` in the repository root.
+1. **First-time setup:** Click **Create Key (`tfrenzy-2026-11`)** — public keys automatically sync into both `tfrenzy_shield/keyring.json` and `tfrenzy-shield-core/keyring.json` (zero private keys ever leave `issuer-cli/vendor-data/keys/`).
+2. **Per project:** Copy **only one folder** (`tfrenzy_shield/` for Python, or `@tfrenzy/shield-core` for Node.js) into your project — no separate `keyring.json` file needed!
+3. **Per customer:** Paste their `TFREQ1...` code -> click **Generate Encrypted Token** -> copy & send back `TFLIC2...`, `TFRST2...`, or `TFKEY2...`.
 
-**Option 2 — From PowerShell:**
+### Client Activation UI (Node.js & Python/Streamlit)
 
-```powershell
-npm --prefix issuer-cli install
-npm --prefix issuer-cli run build
-npm --prefix issuer-cli run ui
-```
-
-This opens **TFrenzy Vendor Studio** in its own standalone desktop window (`http://127.0.0.1:4180`). Private keys stay strictly inside `issuer-cli/vendor-data/keys/` and are never exposed to clients.
+- **Python / Streamlit:** Call `require_licensed_streamlit_ui(product_id="tfrenzy-cv-app", require_password=True)` from `tfrenzy_shield`.
+- **Node.js Client UI (`protected-demo-app`):**
+  ```powershell
+  node protected-demo-app/dist/src/index.js --ui --product tfrenzy-cv-app
+  ```
 
 ---
 
@@ -140,27 +142,19 @@ $INST_ID = (Get-Content ./demo-artifacts/client-data/installation-id -Raw).Trim(
 ### Step 3: Issue a Signed `license.json`
 
 ```powershell
-node issuer-cli/dist/src/cli.js license issue --private-key ./demo-artifacts/keys/tfrenzy-2026-11.private.pem --key-id tfrenzy-2026-11 --product tfrenzy-demo-app --installation $INST_ID --days 90 --features core,analytics --out ./demo-artifacts/license.json
+node issuer-cli/dist/src/cli.js license issue --private-key ./demo-artifacts/keys/tfrenzy-2026-11.private.pem --key-id tfrenzy-2026-11 --product tfrenzy-demo-app --installation $INST_ID --days 90 --out ./demo-artifacts/license.json
 ```
 
-### Step 4A: Run the Separate Node.js Demo App (Valid & Blocked Features)
-
-Allowed feature (`analytics`, exits `0`):
+### Step 4A: Run the Separate Node.js Demo App
 
 ```powershell
-node protected-demo-app/dist/src/index.js --keyring ./demo-artifacts/keys/keyring.json --license ./demo-artifacts/license.json --data-dir ./demo-artifacts/client-data --feature analytics
-```
-
-Unlicensed feature (`ai-export`, exits `2` with `FEATURE_NOT_ENABLED`):
-
-```powershell
-node protected-demo-app/dist/src/index.js --keyring ./demo-artifacts/keys/keyring.json --license ./demo-artifacts/license.json --data-dir ./demo-artifacts/client-data --feature ai-export
+node protected-demo-app/dist/src/index.js --keyring ./demo-artifacts/keys/keyring.json --license ./demo-artifacts/license.json --data-dir ./demo-artifacts/client-data
 ```
 
 ### Step 4B: Verify the Exact Same `license.json` with Python (`tfrenzy_shield`)
 
 ```powershell
-python -m tfrenzy_shield verify --license ./demo-artifacts/license.json --keyring ./demo-artifacts/keys/keyring.json --product tfrenzy-demo-app --data-dir ./demo-artifacts/client-data --features core,analytics
+python -m tfrenzy_shield verify --license ./demo-artifacts/license.json --keyring ./demo-artifacts/keys/keyring.json --product tfrenzy-demo-app --data-dir ./demo-artifacts/client-data
 ```
 
 ### Step 5: Test Key Rotation / Revocation

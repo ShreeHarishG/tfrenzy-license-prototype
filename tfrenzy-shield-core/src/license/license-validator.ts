@@ -5,6 +5,10 @@ import {
   decodeBase64UrlStrict,
 } from "../crypto/canonicalize.js";
 import {
+  isCompactResponseToken,
+  verifyAndDecryptResponseToken,
+} from "../crypto/token-codec.js";
+import {
   ED25519_SIGNATURE_BYTE_LENGTH,
   resolveKeyFromKeyring,
   verifyPayloadSignature,
@@ -19,9 +23,11 @@ import type {
   ShieldFailureCode,
 } from "./license-errors.js";
 import {
+  ActivationTokenPayloadSchema,
   LicensePayloadSchema,
   SUPPORTED_SCHEMA_VERSION,
   SignedLicenseEnvelopeSchema,
+  TOKEN_SCHEMA_VERSION,
   type LicensePayload,
 } from "./license-schema.js";
 
@@ -41,9 +47,9 @@ export interface VerifyLicenseOptions {
    */
   expectedInstallationId: string;
   /**
-   * Features required for this check.
+   * Required when verifying compact encrypted v0.22 TFLIC2 tokens.
    */
-  requiredFeatures?: string[];
+  devicePrivateKeyB64?: string;
   /**
    * Optional clock override for deterministic tests.
    */
@@ -94,28 +100,196 @@ function fail(
   return { valid: false, code, message, checkedAt };
 }
 
+async function validateCommonBusinessRules(
+  payload: LicensePayload,
+  options: VerifyLicenseOptions,
+  now: Date,
+  checkedAt: string,
+  clockSkewMs: number,
+): Promise<LicenseVerificationResult> {
+  if (options.enforceClockRollback !== false) {
+    const clockCheck = await checkAndAdvanceClockState(now, {
+      productId: options.expectedProductId,
+      ...options.clockState,
+    });
+    if (!clockCheck.ok) {
+      return fail(
+        clockCheck.code,
+        clockCheck.message,
+        checkedAt,
+        clockCheck.details,
+      );
+    }
+  }
+
+  const nowMs = now.getTime();
+  const issuedMs = Date.parse(payload.issuedAt);
+  const expiresMs = Date.parse(payload.expiresAt);
+
+  if (nowMs + clockSkewMs < issuedMs) {
+    return fail(
+      "LICENSE_NOT_YET_VALID",
+      `License is not valid until ${payload.issuedAt}.`,
+      checkedAt,
+      { issuedAt: payload.issuedAt },
+    );
+  }
+
+  if (nowMs >= expiresMs) {
+    return fail(
+      "LICENSE_EXPIRED",
+      `License expired at ${payload.expiresAt}.`,
+      checkedAt,
+      { expiresAt: payload.expiresAt },
+    );
+  }
+
+  if (payload.productId !== options.expectedProductId) {
+    return fail(
+      "PRODUCT_MISMATCH",
+      `License is issued for product "${payload.productId}", not "${options.expectedProductId}".`,
+      checkedAt,
+      {
+        expectedProductId: options.expectedProductId,
+        actualProductId: payload.productId,
+      },
+    );
+  }
+
+  if (payload.installationId !== options.expectedInstallationId) {
+    return fail(
+      "INSTALLATION_MISMATCH",
+      "License is bound to a different installation ID.",
+      checkedAt,
+      {
+        expectedInstallationId: options.expectedInstallationId,
+        actualInstallationId: payload.installationId,
+      },
+    );
+  }
+
+  return {
+    valid: true,
+    code: "VALID",
+    message:
+      "License signature, keyId, clock state, and constraints verified successfully.",
+    license: payload,
+    checkedAt,
+  };
+}
+
 /**
- * Verifies a signed v2.0 license.json string using RFC 8785 (JCS) canonicalization,
- * keyId keyring lookup, Ed25519 signature verification, schema validation,
- * monotonic clock-rollback detection, expiration, product, installation, and feature gates.
+ * Verifies a compact v0.22 encrypted + Ed25519-signed activation token (TFLIC2...).
  */
-export async function verifyLicenseJson(
-  rawLicenseJson: string,
+export async function verifyActivationToken(
+  tokenString: string,
   options: VerifyLicenseOptions,
 ): Promise<LicenseVerificationResult> {
   const now = options.now ?? new Date();
   const checkedAt = now.toISOString();
   const clockSkewMs = options.clockSkewMs ?? DEFAULT_CLOCK_SKEW_MS;
 
-  // 1. Parse and validate outer envelope structure.
+  if (!options.devicePrivateKeyB64) {
+    return fail(
+      "DECRYPTION_FAILED",
+      "Device private key is required to decrypt compact TFLIC2 tokens.",
+      checkedAt,
+    );
+  }
+
+  const decrypted = verifyAndDecryptResponseToken(tokenString, {
+    keyring: options.keyring,
+    expectedInstallationId: options.expectedInstallationId,
+    devicePrivateKeyB64: options.devicePrivateKeyB64,
+    expectedType: "TFLIC2",
+  });
+
+  if (!decrypted.ok) {
+    return fail(decrypted.code, decrypted.message, checkedAt);
+  }
+
+  if (typeof decrypted.payload.schemaVersion !== "string") {
+    return fail(
+      "MALFORMED_PAYLOAD",
+      "Token payload is missing schemaVersion.",
+      checkedAt,
+    );
+  }
+
+  if (decrypted.payload.schemaVersion !== TOKEN_SCHEMA_VERSION) {
+    return fail(
+      "UNSUPPORTED_SCHEMA_VERSION",
+      `Unsupported token schema version "${decrypted.payload.schemaVersion}". Expected "${TOKEN_SCHEMA_VERSION}".`,
+      checkedAt,
+    );
+  }
+
+  const parsed = ActivationTokenPayloadSchema.safeParse(decrypted.payload);
+  if (!parsed.success) {
+    const hasTs = parsed.error.issues.some(
+      (i) => i.path.includes("issuedAt") || i.path.includes("expiresAt"),
+    );
+    return fail(
+      hasTs ? "INVALID_TIMESTAMP" : "MALFORMED_PAYLOAD",
+      "Decrypted activation token failed schema validation.",
+      checkedAt,
+    );
+  }
+
+  const normalizedPayload: LicensePayload = {
+    schemaVersion: SUPPORTED_SCHEMA_VERSION,
+    keyId: parsed.data.keyId,
+    productId: parsed.data.productId,
+    installationId: parsed.data.installationId,
+    issuedAt: parsed.data.issuedAt,
+    expiresAt: parsed.data.expiresAt,
+  };
+
+  return validateCommonBusinessRules(
+    normalizedPayload,
+    options,
+    now,
+    checkedAt,
+    clockSkewMs,
+  );
+}
+
+/**
+ * Verifies either a v2.0 license.json string OR a compact v0.22 TFLIC2... token string.
+ */
+export async function verifyLicenseJson(
+  rawLicenseOrToken: string,
+  options: VerifyLicenseOptions,
+): Promise<LicenseVerificationResult> {
+  if (isCompactResponseToken(rawLicenseOrToken)) {
+    return verifyActivationToken(rawLicenseOrToken, options);
+  }
+
+  const now = options.now ?? new Date();
+  const checkedAt = now.toISOString();
+  const clockSkewMs = options.clockSkewMs ?? DEFAULT_CLOCK_SKEW_MS;
+
   let parsedEnvelopeRaw: unknown;
   try {
-    parsedEnvelopeRaw = JSON.parse(rawLicenseJson);
+    parsedEnvelopeRaw = JSON.parse(rawLicenseOrToken);
   } catch {
     return fail(
       "MALFORMED_LICENSE_ENVELOPE",
       "License file is not valid JSON.",
       checkedAt,
+    );
+  }
+
+  // Also allow { "token": "TFLIC2...." } wrapper if stored on disk
+  if (
+    typeof parsedEnvelopeRaw === "object" &&
+    parsedEnvelopeRaw !== null &&
+    !Array.isArray(parsedEnvelopeRaw) &&
+    typeof (parsedEnvelopeRaw as { token?: unknown }).token === "string"
+  ) {
+    return verifyActivationToken(
+      (parsedEnvelopeRaw as { token: string }).token,
+      options,
     );
   }
 
@@ -131,7 +305,6 @@ export async function verifyLicenseJson(
 
   const { payload: untrustedPayload, signature } = envelopeCheck.data;
 
-  // 2. Look up the public key from the trusted keyring using payload.keyId.
   const keyLookup = resolveKeyFromKeyring(
     options.keyring,
     untrustedPayload.keyId,
@@ -142,7 +315,6 @@ export async function verifyLicenseJson(
     });
   }
 
-  // 3. Decode detached signature strictly.
   const signatureBuffer = decodeBase64UrlStrict(signature);
   if (
     !signatureBuffer ||
@@ -155,7 +327,6 @@ export async function verifyLicenseJson(
     );
   }
 
-  // 4. Canonicalize payload via RFC 8785 (JCS) and verify Ed25519 signature FIRST.
   let jcsBytes: Buffer;
   try {
     jcsBytes = canonicalizeJcsBytes(untrustedPayload);
@@ -180,7 +351,6 @@ export async function verifyLicenseJson(
     );
   }
 
-  // 5. Signature is valid. Check schemaVersion explicitly before full schema parse.
   if (typeof untrustedPayload.schemaVersion !== "string") {
     return fail(
       "MALFORMED_PAYLOAD",
@@ -201,7 +371,6 @@ export async function verifyLicenseJson(
     );
   }
 
-  // 6. Validate strict v2.0 payload schema.
   const payloadCheck = LicensePayloadSchema.safeParse(untrustedPayload);
   if (!payloadCheck.success) {
     const hasTimestampIssue = payloadCheck.error.issues.some(
@@ -223,104 +392,17 @@ export async function verifyLicenseJson(
     );
   }
 
-  const payload = payloadCheck.data;
-
-  // 7. Enforce monotonic clock-rollback detection before evaluating expiration.
-  if (options.enforceClockRollback !== false) {
-    const clockCheck = await checkAndAdvanceClockState(now, {
-      productId: options.expectedProductId,
-      ...options.clockState,
-    });
-    if (!clockCheck.ok) {
-      return fail(
-        clockCheck.code,
-        clockCheck.message,
-        checkedAt,
-        clockCheck.details,
-      );
-    }
-  }
-
-  // 8. Validate runtime timestamps.
-  const nowMs = now.getTime();
-  const issuedMs = Date.parse(payload.issuedAt);
-  const expiresMs = Date.parse(payload.expiresAt);
-
-  if (nowMs + clockSkewMs < issuedMs) {
-    return fail(
-      "LICENSE_NOT_YET_VALID",
-      `License is not valid until ${payload.issuedAt}.`,
-      checkedAt,
-      { issuedAt: payload.issuedAt },
-    );
-  }
-
-  if (nowMs >= expiresMs) {
-    return fail(
-      "LICENSE_EXPIRED",
-      `License expired at ${payload.expiresAt}.`,
-      checkedAt,
-      { expiresAt: payload.expiresAt },
-    );
-  }
-
-  // 9. Validate product binding.
-  if (payload.productId !== options.expectedProductId) {
-    return fail(
-      "PRODUCT_MISMATCH",
-      `License is issued for product "${payload.productId}", not "${options.expectedProductId}".`,
-      checkedAt,
-      {
-        expectedProductId: options.expectedProductId,
-        actualProductId: payload.productId,
-      },
-    );
-  }
-
-  // 10. Validate installation binding.
-  if (payload.installationId !== options.expectedInstallationId) {
-    return fail(
-      "INSTALLATION_MISMATCH",
-      "License is bound to a different installation ID.",
-      checkedAt,
-      {
-        expectedInstallationId: options.expectedInstallationId,
-        actualInstallationId: payload.installationId,
-      },
-    );
-  }
-
-  // 11. Validate required features.
-  const required = (options.requiredFeatures ?? [])
-    .map((f) => f.trim())
-    .filter(Boolean);
-  if (required.length > 0) {
-    const enabledSet = new Set(payload.features);
-    const missingFeatures = required.filter((f) => !enabledSet.has(f));
-    if (missingFeatures.length > 0) {
-      return fail(
-        "FEATURE_NOT_ENABLED",
-        `License does not enable required feature(s): ${missingFeatures.join(", ")}.`,
-        checkedAt,
-        {
-          missingFeatures,
-          enabledFeatures: payload.features,
-        },
-      );
-    }
-  }
-
-  return {
-    valid: true,
-    code: "VALID",
-    message: "License signature, keyId, clock state, and constraints verified successfully.",
-    license: payload,
+  return validateCommonBusinessRules(
+    payloadCheck.data,
+    options,
+    now,
     checkedAt,
-  };
+    clockSkewMs,
+  );
 }
 
 /**
- * Reads a license.json file from disk and verifies it.
+ * Reads a license file (JSON or compact TFLIC2 token) from disk and verifies it.
  */
 export async function verifyLicenseFile(
   licensePath: string,

@@ -16,6 +16,12 @@ import {
   issueSignedLicense,
   writeSignedLicenseFile,
 } from "./license-issuer.js";
+import {
+  issueActivationToken,
+  issueKeyUpdateToken,
+  issuePasswordResetToken,
+  parseClientRequestCode,
+} from "./token-issuer.js";
 
 const DEFAULT_PORT = 4180;
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -30,14 +36,15 @@ export interface VendorAppPaths {
 
 export interface IssuedRegistryEntry {
   id: string;
+  mode: "file" | "TFLIC2" | "TFRST2" | "TFKEY2";
   clientLabel: string;
   productId: string;
   installationId: string;
   keyId: string;
-  features: string[];
   issuedAt: string;
   expiresAt: string;
-  filePath: string;
+  filePath?: string;
+  token?: string;
 }
 
 export function getVendorAppPaths(
@@ -246,10 +253,41 @@ function verifyLicenseWithKeyring(
   };
 }
 
+function getDefaultSdkKeyringTargets(): string[] {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = existsSync(path.resolve(here, "../../tfrenzy_shield"))
+    ? path.resolve(here, "../..")
+    : path.resolve(here, "../../..");
+  return [
+    path.join(repoRoot, "tfrenzy_shield", "keyring.json"),
+    path.join(repoRoot, "tfrenzy-shield-core", "keyring.json"),
+  ];
+}
+
+async function syncKeyringToTargets(
+  keyringPath: string,
+  targets: string[],
+): Promise<string[]> {
+  const keyring = await readOrInitKeyring(keyringPath);
+  const content = `${JSON.stringify(keyring, null, 2)}\n`;
+  const synced: string[] = [];
+
+  for (const target of targets) {
+    const resolved = path.resolve(target);
+    if (existsSync(path.dirname(resolved))) {
+      await writeFile(resolved, content, "utf8");
+      synced.push(resolved);
+    }
+  }
+  return synced;
+}
+
 export function createVendorDesktopServer(
   paths: VendorAppPaths = getVendorAppPaths(),
+  options: { sdkKeyringTargets?: string[] } = {},
 ) {
   const htmlPath = resolveHtmlPath();
+  const sdkTargets = options.sdkKeyringTargets ?? getDefaultSdkKeyringTargets();
 
   return http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -281,11 +319,13 @@ export function createVendorDesktopServer(
           keyringPath: paths.keyringPath,
           force,
         });
+        const syncedTo = await syncKeyringToTargets(paths.keyringPath, sdkTargets);
         const state = await getVendorState(paths);
         sendJson(res, 200, {
           ok: true,
           keyId: created.keyId,
           fingerprint: created.fingerprint,
+          syncedTo,
           state,
         });
         return;
@@ -300,7 +340,176 @@ export function createVendorDesktopServer(
           return;
         }
         await setKeyStatusInKeyring(keyId, paths.keyringPath, status);
-        sendJson(res, 200, { ok: true, state: await getVendorState(paths) });
+        const syncedTo = await syncKeyringToTargets(paths.keyringPath, sdkTargets);
+        sendJson(res, 200, {
+          ok: true,
+          syncedTo,
+          state: await getVendorState(paths),
+        });
+        return;
+      }
+
+      if (method === "POST" && urlPath === "/api/keys/sync-sdks") {
+        const syncedTo = await syncKeyringToTargets(paths.keyringPath, sdkTargets);
+        sendJson(res, 200, { ok: true, syncedTo });
+        return;
+      }
+
+      if (method === "POST" && urlPath === "/api/token/decode-request") {
+        const body = await readJsonBody(req);
+        const requestCode =
+          typeof body.requestCode === "string" ? body.requestCode : "";
+        const decoded = parseClientRequestCode(requestCode);
+        sendJson(res, 200, { ok: true, request: decoded });
+        return;
+      }
+
+      if (method === "POST" && urlPath === "/api/token/issue") {
+        const body = await readJsonBody(req);
+        const requestCode =
+          typeof body.requestCode === "string" ? body.requestCode.trim() : "";
+        const actionMode =
+          body.actionMode === "reset-password" || body.actionMode === "rotate-key"
+            ? body.actionMode
+            : "activate";
+        const keyId = typeof body.keyId === "string" ? body.keyId.trim() : "";
+        const clientLabel =
+          typeof body.clientLabel === "string" && body.clientLabel.trim()
+            ? body.clientLabel.trim()
+            : "Client";
+
+        if (!requestCode) {
+          sendJson(res, 400, {
+            ok: false,
+            error: "Paste the Client Request Code (TFREQ1...) first.",
+          });
+          return;
+        }
+        if (!keyId) {
+          sendJson(res, 400, {
+            ok: false,
+            error: "Select or create a signing key first.",
+          });
+          return;
+        }
+
+        const privPath = path.join(paths.keysDir, `${keyId}.private.pem`);
+        let privPem: string;
+        try {
+          privPem = await readFile(privPath, "utf8");
+        } catch {
+          sendJson(res, 400, {
+            ok: false,
+            error: `Private key for "${keyId}" not found on vendor PC.`,
+          });
+          return;
+        }
+
+        const id = randomUUID().slice(0, 8);
+        const nowIso = new Date().toISOString();
+
+        if (actionMode === "reset-password") {
+          const ttlMinutes =
+            typeof body.ttlMinutes === "number" && body.ttlMinutes > 0
+              ? body.ttlMinutes
+              : 30;
+          const { token, request, expiresAt } = issuePasswordResetToken(
+            requestCode,
+            { keyId, privateKeyPem: privPem, ttlMinutes, issuedAt: nowIso },
+          );
+          const entry: IssuedRegistryEntry = {
+            id,
+            mode: "TFRST2",
+            clientLabel: clientLabel === "Client" ? request.installationId : clientLabel,
+            productId: request.productId,
+            installationId: request.installationId,
+            keyId,
+            issuedAt: nowIso,
+            expiresAt,
+            token,
+          };
+          await appendRegistry(paths, entry);
+          sendJson(res, 200, {
+            ok: true,
+            token,
+            entry,
+            state: await getVendorState(paths),
+          });
+          return;
+        }
+
+        if (actionMode === "rotate-key") {
+          const keyring = await readOrInitKeyring(paths.keyringPath);
+          const { token, request, expiresAt } = issueKeyUpdateToken(
+            requestCode,
+            {
+              keyId,
+              privateKeyPem: privPem,
+              updates: keyring.keys,
+              issuedAt: nowIso,
+            },
+          );
+          const entry: IssuedRegistryEntry = {
+            id,
+            mode: "TFKEY2",
+            clientLabel: clientLabel === "Client" ? request.installationId : clientLabel,
+            productId: request.productId,
+            installationId: request.installationId,
+            keyId,
+            issuedAt: nowIso,
+            expiresAt,
+            token,
+          };
+          await appendRegistry(paths, entry);
+          sendJson(res, 200, {
+            ok: true,
+            token,
+            entry,
+            state: await getVendorState(paths),
+          });
+          return;
+        }
+
+        // Default: encrypted+signed TFLIC2 activation token
+        const days =
+          typeof body.days === "number" && Number.isFinite(body.days) && body.days > 0
+            ? body.days
+            : 90;
+        const expiresAt = new Date(
+          Date.now() + days * 24 * 60 * 60 * 1000,
+        ).toISOString();
+        const productOverride =
+          typeof body.productId === "string" && body.productId.trim()
+            ? body.productId.trim()
+            : undefined;
+
+        const { token, request } = issueActivationToken(requestCode, {
+          keyId,
+          privateKeyPem: privPem,
+          expiresAt,
+          ...(productOverride !== undefined ? { productId: productOverride } : {}),
+          issuedAt: nowIso,
+        });
+
+        const entry: IssuedRegistryEntry = {
+          id,
+          mode: "TFLIC2",
+          clientLabel: clientLabel === "Client" ? request.installationId : clientLabel,
+          productId: productOverride ?? request.productId,
+          installationId: request.installationId,
+          keyId,
+          issuedAt: nowIso,
+          expiresAt,
+          token,
+        };
+        await appendRegistry(paths, entry);
+
+        sendJson(res, 200, {
+          ok: true,
+          token,
+          entry,
+          state: await getVendorState(paths),
+        });
         return;
       }
 
@@ -363,19 +572,12 @@ export function createVendorDesktopServer(
           ).toISOString();
         }
 
-        const features = Array.isArray(body.features)
-          ? body.features.filter(
-              (f): f is string => typeof f === "string" && f.trim().length > 0,
-            )
-          : ["core"];
-
         const doc = issueSignedLicense(
           {
             keyId,
             productId,
             installationId,
             expiresAt,
-            features,
           },
           privPem,
         );
@@ -387,11 +589,11 @@ export function createVendorDesktopServer(
 
         const entry: IssuedRegistryEntry = {
           id,
+          mode: "file",
           clientLabel,
           productId: doc.payload.productId,
           installationId: doc.payload.installationId,
           keyId: doc.payload.keyId,
-          features: doc.payload.features,
           issuedAt: doc.payload.issuedAt,
           expiresAt: doc.payload.expiresAt,
           filePath: outPath,
@@ -422,8 +624,8 @@ export function createVendorDesktopServer(
         const id = reqUrl.searchParams.get("id") ?? "";
         const registry = await readRegistry(paths);
         const match = registry.find((item) => item.id === id);
-        if (!match) {
-          sendJson(res, 404, { ok: false, error: "License record not found." });
+        if (!match || !match.filePath) {
+          sendJson(res, 404, { ok: false, error: "License file record not found." });
           return;
         }
         const raw = await readFile(match.filePath, "utf8");
@@ -499,7 +701,7 @@ function launchDesktopWindow(url: string, profileDir: string): boolean {
     browser,
     [
       `--app=${url}`,
-      "--window-size=1260,840",
+      "--window-size=1280,860",
       `--user-data-dir=${profileDir}`,
       "--no-first-run",
       "--no-default-browser-check",
@@ -528,13 +730,27 @@ if (isMain()) {
   const paths = getVendorAppPaths();
   const server = createVendorDesktopServer(paths);
 
+  server.on("error", (err: NodeJS.ErrnoException) => {
+    if (err.code === "EADDRINUSE" && port !== 0) {
+      console.log(
+        `Port ${port} is already in use; starting on an available port instead...`,
+      );
+      server.listen(0, "127.0.0.1");
+      return;
+    }
+    throw err;
+  });
+
   server.listen(port, "127.0.0.1", () => {
-    const url = `http://127.0.0.1:${port}`;
+    const address = server.address();
+    const actualPort =
+      typeof address === "object" && address !== null ? address.port : port;
+    const url = `http://127.0.0.1:${actualPort}`;
     const launched = noWindow
       ? false
       : launchDesktopWindow(url, path.join(paths.dataDir, "window-profile"));
     console.log("====================================================");
-    console.log(" TFrenzy Shield — Vendor Desktop Application");
+    console.log(" TFrenzy Shield — Vendor Desktop Application (v0.22)");
     console.log(` App URL  : ${url}`);
     console.log(` Data Dir : ${paths.dataDir}`);
     if (launched) {

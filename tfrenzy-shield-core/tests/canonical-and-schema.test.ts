@@ -26,7 +26,6 @@ describe("RFC 8785 Canonicalization & v2.0 Schema", () => {
 
   it("produces deterministic RFC 8785 JCS bytes regardless of property insertion order", () => {
     const a = {
-      features: ["analytics", "core"],
       expiresAt: "2027-01-01T00:00:00.000Z",
       productId: "tfrenzy-cv",
       schemaVersion: "2.0",
@@ -35,7 +34,6 @@ describe("RFC 8785 Canonicalization & v2.0 Schema", () => {
       schemaVersion: "2.0",
       productId: "tfrenzy-cv",
       expiresAt: "2027-01-01T00:00:00.000Z",
-      features: ["analytics", "core"],
     };
 
     expect(canonicalizeJcsBytes(a).equals(canonicalizeJcsBytes(b))).toBe(true);
@@ -50,7 +48,6 @@ describe("RFC 8785 Canonicalization & v2.0 Schema", () => {
         installationId: "inst_1234",
         issuedAt: "2026-11-01T00:00:00.000Z",
         expiresAt: "2027-11-01T00:00:00.000Z",
-        features: ["core", "analytics"],
       },
       keys.privateKey,
     );
@@ -59,7 +56,6 @@ describe("RFC 8785 Canonicalization & v2.0 Schema", () => {
       {
         signature: original.signature,
         payload: {
-          features: ["core", "analytics"],
           expiresAt: "2027-11-01T00:00:00.000Z",
           issuedAt: "2026-11-01T00:00:00.000Z",
           installationId: "inst_1234",
@@ -76,7 +72,6 @@ describe("RFC 8785 Canonicalization & v2.0 Schema", () => {
       keyring: { "tfrenzy-2026-11": keys.publicKey },
       expectedProductId: "tfrenzy-demo-app",
       expectedInstallationId: "inst_1234",
-      requiredFeatures: ["analytics"],
       enforceClockRollback: false,
       now,
     });
@@ -94,7 +89,6 @@ describe("RFC 8785 Canonicalization & v2.0 Schema", () => {
         installationId: "inst_1234",
         issuedAt: "2026-11-01T00:00:00.000Z",
         expiresAt: "2027-11-01T00:00:00.000Z",
-        features: ["core"],
       },
       keys.privateKey,
     );

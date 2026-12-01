@@ -45,7 +45,6 @@ describe("Key Rotation (keyId) & ShieldClient SDK", () => {
         installationId: "inst_01",
         issuedAt: "2026-11-01T00:00:00.000Z",
         expiresAt: "2027-11-01T00:00:00.000Z",
-        features: ["core"],
       },
       keyA.privateKey,
     );
@@ -57,7 +56,6 @@ describe("Key Rotation (keyId) & ShieldClient SDK", () => {
         installationId: "inst_01",
         issuedAt: "2026-11-01T00:00:00.000Z",
         expiresAt: "2027-11-01T00:00:00.000Z",
-        features: ["core", "analytics"],
       },
       keyB.privateKey,
     );
@@ -95,7 +93,6 @@ describe("Key Rotation (keyId) & ShieldClient SDK", () => {
         installationId: "inst_01",
         issuedAt: "2026-11-01T00:00:00.000Z",
         expiresAt: "2027-11-01T00:00:00.000Z",
-        features: ["core"],
       },
       keyA.privateKey,
     );
@@ -118,7 +115,6 @@ describe("Key Rotation (keyId) & ShieldClient SDK", () => {
         installationId: "inst_01",
         issuedAt: "2026-11-01T00:00:00.000Z",
         expiresAt: "2027-11-01T00:00:00.000Z",
-        features: ["core"],
       },
       keyB.privateKey,
     );
@@ -140,7 +136,6 @@ describe("Key Rotation (keyId) & ShieldClient SDK", () => {
         installationId: "inst_01",
         issuedAt: "2026-11-01T00:00:00.000Z",
         expiresAt: "2027-11-01T00:00:00.000Z",
-        features: ["core"],
       },
       keyA.privateKey,
     );
@@ -155,7 +150,7 @@ describe("Key Rotation (keyId) & ShieldClient SDK", () => {
     expect(missingRes.code).toBe("MISSING_KEY_ID");
   });
 
-  it("loads keyring.json and license.json via ShieldClient and checks features", async () => {
+  it("loads keyring.json and license.json via ShieldClient", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "shield-sdk-"));
     tempDirs.push(dir);
     const keyringPath = path.join(dir, "keyring.json");
@@ -187,7 +182,6 @@ describe("Key Rotation (keyId) & ShieldClient SDK", () => {
         installationId: instId,
         issuedAt: "2026-11-01T00:00:00.000Z",
         expiresAt: "2027-11-01T00:00:00.000Z",
-        features: ["core", "analytics"],
       },
       keyA.privateKey,
     );
@@ -198,12 +192,9 @@ describe("Key Rotation (keyId) & ShieldClient SDK", () => {
       keyringPath,
       licensePath,
       installationDataDir: dataDir,
-      requiredFeatures: ["core"],
       now: () => now,
     });
 
     expect((await client.verifyLicense()).valid).toBe(true);
-    expect(await client.isFeatureEnabled("analytics")).toBe(true);
-    expect(await client.isFeatureEnabled("ai-export")).toBe(false);
   });
 });

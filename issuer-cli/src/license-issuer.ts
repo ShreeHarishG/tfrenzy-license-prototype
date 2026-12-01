@@ -11,7 +11,6 @@ const IssueLicenseInputSchema = z.object({
   installationId: z.string().trim().min(1),
   issuedAt: z.string().trim().min(1),
   expiresAt: z.string().trim().min(1),
-  features: z.array(z.string().trim().min(1)),
 });
 
 export interface IssueLicenseInput {
@@ -20,7 +19,6 @@ export interface IssueLicenseInput {
   installationId: string;
   issuedAt?: string;
   expiresAt: string;
-  features?: string[];
 }
 
 export interface IssuedLicensePayload {
@@ -30,7 +28,6 @@ export interface IssuedLicensePayload {
   installationId: string;
   issuedAt: string;
   expiresAt: string;
-  features: string[];
 }
 
 export interface SignedLicenseDocument {
@@ -43,9 +40,6 @@ export function issueSignedLicense(
   privateKeyPem: string,
 ): SignedLicenseDocument {
   const issuedAt = input.issuedAt ?? new Date().toISOString();
-  const features = Array.from(
-    new Set((input.features ?? []).map((f) => f.trim()).filter(Boolean)),
-  ).sort();
 
   const parsed = IssueLicenseInputSchema.parse({
     keyId: input.keyId,
@@ -53,7 +47,6 @@ export function issueSignedLicense(
     installationId: input.installationId,
     issuedAt,
     expiresAt: input.expiresAt,
-    features,
   });
 
   const issuedMs = Date.parse(parsed.issuedAt);
@@ -72,7 +65,6 @@ export function issueSignedLicense(
     installationId: parsed.installationId,
     issuedAt: parsed.issuedAt,
     expiresAt: parsed.expiresAt,
-    features: parsed.features,
   };
 
   const signature = signPayloadJcs(payload as unknown as Record<string, unknown>, privateKeyPem);

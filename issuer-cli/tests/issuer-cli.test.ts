@@ -50,8 +50,6 @@ describe("Issuer CLI", () => {
           "inst_cv_01",
           "--days",
           "30",
-          "--features",
-          "core,analytics",
           "--out",
           licensePath,
         ],
@@ -60,12 +58,11 @@ describe("Issuer CLI", () => {
     ).toBe(0);
 
     const license = JSON.parse(await readFile(licensePath, "utf8")) as {
-      payload: { schemaVersion: string; keyId: string; features: string[] };
+      payload: { schemaVersion: string; keyId: string };
       signature: string;
     };
     expect(license.payload.schemaVersion).toBe("2.0");
     expect(license.payload.keyId).toBe("k-2026-11");
-    expect(license.payload.features).toEqual(["analytics", "core"]);
     expect(license.signature.length).toBeGreaterThan(20);
 
     expect(

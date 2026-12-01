@@ -8,24 +8,19 @@ See the repository root [README.md](../README.md) for the full cross-language wa
 
 ## Quick SDK Usage
 
+`keyring.json` is bundled inside `tfrenzy-shield-core/` (auto-synced from Vendor Studio) and automatically seeded into a writable per-installation directory, so you don't need to pass `keyringPath` or `licensePath`:
+
 ```ts
 import { ShieldClient } from "@tfrenzy/shield-core";
 
 const shield = new ShieldClient({
   productId: "tfrenzy-demo-app",
-  keyringPath: "./keyring.json",
-  licensePath: "./license.json",
-  requiredFeatures: ["core"],
 });
 
 const result = await shield.verifyLicense();
 if (!result.valid) {
   console.error(`Rejected (${result.code}): ${result.message}`);
   process.exit(1);
-}
-
-if (await shield.isFeatureEnabled("analytics")) {
-  // Run licensed analytics feature
 }
 ```
 

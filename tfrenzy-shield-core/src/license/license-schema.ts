@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const SUPPORTED_SCHEMA_VERSION = "2.0" as const;
+export const TOKEN_SCHEMA_VERSION = "2.2" as const;
 
 const ISO_TIMESTAMP_WITH_TZ_REGEX =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/;
@@ -53,7 +54,6 @@ export const LicensePayloadSchema = z
     installationId: z.string().trim().min(1).max(256),
     issuedAt: IsoTimestampSchema,
     expiresAt: IsoTimestampSchema,
-    features: z.array(z.string().trim().min(1).max(128)),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -100,3 +100,61 @@ export const KeyringFileSchema = z
   .strict();
 
 export type KeyringFile = z.infer<typeof KeyringFileSchema>;
+
+export const ActivationTokenPayloadSchema = z
+  .object({
+    schemaVersion: z.literal(TOKEN_SCHEMA_VERSION),
+    keyId: z.string().trim().min(1).max(128),
+    productId: z.string().trim().min(1).max(128),
+    installationId: z.string().trim().min(1).max(256),
+    challengeNonce: z.string().trim().min(1).optional(),
+    issuedAt: IsoTimestampSchema,
+    expiresAt: IsoTimestampSchema,
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (Date.parse(data.expiresAt) <= Date.parse(data.issuedAt)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["expiresAt"],
+        message: "expiresAt must be strictly later than issuedAt",
+      });
+    }
+  });
+
+export const ResetTokenPayloadSchema = z
+  .object({
+    schemaVersion: z.literal(TOKEN_SCHEMA_VERSION),
+    action: z.literal("reset-password"),
+    productId: z.string().trim().min(1).max(128),
+    installationId: z.string().trim().min(1).max(256),
+    challengeNonce: z.string().trim().min(1),
+    issuedAt: IsoTimestampSchema,
+    expiresAt: IsoTimestampSchema,
+  })
+  .strict();
+
+export const KeyUpdateTokenPayloadSchema = z
+  .object({
+    schemaVersion: z.literal(TOKEN_SCHEMA_VERSION),
+    action: z.literal("rotate-key"),
+    productId: z.string().trim().min(1).max(128),
+    installationId: z.string().trim().min(1).max(256),
+    challengeNonce: z.string().trim().min(1),
+    issuedAt: IsoTimestampSchema,
+    expiresAt: IsoTimestampSchema,
+    updates: z.record(
+      z.string().min(1),
+      z
+        .object({
+          publicKey: z.string().min(1),
+          status: z.enum(["active", "revoked"]),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
+export type ActivationTokenPayload = z.infer<typeof ActivationTokenPayloadSchema>;
+export type ResetTokenPayload = z.infer<typeof ResetTokenPayloadSchema>;
+export type KeyUpdateTokenPayload = z.infer<typeof KeyUpdateTokenPayloadSchema>;

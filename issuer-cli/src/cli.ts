@@ -6,12 +6,18 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
   generateKeyForId,
+  readOrInitKeyring,
   revokeKeyInKeyring,
 } from "./key-generation.js";
 import {
   issueSignedLicense,
   writeSignedLicenseFile,
 } from "./license-issuer.js";
+import {
+  issueActivationToken,
+  issueKeyUpdateToken,
+  issuePasswordResetToken,
+} from "./token-issuer.js";
 
 export interface CliIo {
   stdout: (line: string) => void;
@@ -24,27 +30,21 @@ const DEFAULT_IO: CliIo = {
 };
 
 function printUsage(io: CliIo): void {
-  io.stdout(`TFrenzy Shield Issuer CLI (v0.2.0) — Vendor Private-Key Tool
+  io.stdout(`TFrenzy Shield Issuer CLI (v0.22) — Vendor Private-Key Tool
 
 Usage:
   shield-issuer <group> <command> [options]
 
 Commands:
-  keys generate   --key-id <id> [--out-dir <dir>] [--keyring <file>] [--force]
-  keys revoke     --key-id <id> --keyring <file>
+  keys generate         --key-id <id> [--out-dir <dir>] [--keyring <file>] [--force]
+  keys revoke           --key-id <id> --keyring <file>
 
-  license issue   --private-key <pem> --key-id <id> --product <id> --installation <id> (--expires <iso> | --days <n>) [--features a,b] [--out <file>]
-  license inspect --license <file>`);
-}
+  license issue         --private-key <pem> --key-id <id> --product <id> --installation <id> (--expires <iso> | --days <n>) [--out <file>]
+  license inspect       --license <file>
 
-function parseFeatures(raw: string | undefined): string[] {
-  if (!raw) {
-    return [];
-  }
-  return raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  token issue           --request <TFREQ1...> --private-key <pem> --key-id <id> (--expires <iso> | --days <n>) [--product <id>]
+  token reset-password  --request <TFREQ1...> --private-key <pem> --key-id <id> [--ttl-minutes <n>]
+  token rotate-key      --request <TFREQ1...> --private-key <pem> --key-id <id> --keyring <file> [--ttl-days <n>]`);
 }
 
 export async function runIssuerCli(
@@ -114,7 +114,6 @@ export async function runIssuerCli(
           expires: { type: "string" },
           days: { type: "string" },
           issued: { type: "string" },
-          features: { type: "string", default: "core" },
           out: { type: "string", default: "./license.json" },
         },
       });
@@ -154,7 +153,6 @@ export async function runIssuerCli(
           installationId: values.installation,
           ...(values.issued !== undefined ? { issuedAt: values.issued } : {}),
           expiresAt: expiresAt!,
-          features: parseFeatures(values.features),
         },
         privPem,
       );
@@ -165,7 +163,6 @@ export async function runIssuerCli(
       io.stdout(`  productId      : ${doc.payload.productId}`);
       io.stdout(`  installationId : ${doc.payload.installationId}`);
       io.stdout(`  expiresAt      : ${doc.payload.expiresAt}`);
-      io.stdout(`  features       : ${doc.payload.features.join(", ") || "(none)"}`);
       return 0;
     }
 
@@ -182,6 +179,94 @@ export async function runIssuerCli(
       }
       const raw = await readFile(path.resolve(values.license), "utf8");
       io.stdout(JSON.stringify(JSON.parse(raw), null, 2));
+      return 0;
+    }
+
+    if (topic === "token issue") {
+      const { values } = parseArgs({
+        args: rest,
+        options: {
+          request: { type: "string" },
+          "private-key": { type: "string" },
+          "key-id": { type: "string" },
+          expires: { type: "string" },
+          days: { type: "string", default: "90" },
+          product: { type: "string" },
+        },
+      });
+      if (!values.request || !values["private-key"] || !values["key-id"]) {
+        io.stderr("Error: --request, --private-key, and --key-id are required.");
+        return 1;
+      }
+      const expiresAt =
+        values.expires ??
+        new Date(Date.now() + Number(values.days) * 86400 * 1000).toISOString();
+      const privPem = await readFile(path.resolve(values["private-key"]), "utf8");
+      const { token } = issueActivationToken(values.request, {
+        keyId: values["key-id"],
+        privateKeyPem: privPem,
+        expiresAt,
+        ...(values.product !== undefined ? { productId: values.product } : {}),
+      });
+      io.stdout(token);
+      return 0;
+    }
+
+    if (topic === "token reset-password") {
+      const { values } = parseArgs({
+        args: rest,
+        options: {
+          request: { type: "string" },
+          "private-key": { type: "string" },
+          "key-id": { type: "string" },
+          "ttl-minutes": { type: "string", default: "30" },
+        },
+      });
+      if (!values.request || !values["private-key"] || !values["key-id"]) {
+        io.stderr("Error: --request, --private-key, and --key-id are required.");
+        return 1;
+      }
+      const privPem = await readFile(path.resolve(values["private-key"]), "utf8");
+      const { token } = issuePasswordResetToken(values.request, {
+        keyId: values["key-id"],
+        privateKeyPem: privPem,
+        ttlMinutes: Number(values["ttl-minutes"]),
+      });
+      io.stdout(token);
+      return 0;
+    }
+
+    if (topic === "token rotate-key") {
+      const { values } = parseArgs({
+        args: rest,
+        options: {
+          request: { type: "string" },
+          "private-key": { type: "string" },
+          "key-id": { type: "string" },
+          keyring: { type: "string" },
+          "ttl-days": { type: "string", default: "7" },
+        },
+      });
+      if (
+        !values.request ||
+        !values["private-key"] ||
+        !values["key-id"] ||
+        !values.keyring
+      ) {
+        io.stderr(
+          "Error: --request, --private-key, --key-id, and --keyring are required.",
+        );
+        return 1;
+      }
+      const privPem = await readFile(path.resolve(values["private-key"]), "utf8");
+      const keyring = await readOrInitKeyring(values.keyring);
+      const { token } = issueKeyUpdateToken(values.request, {
+        keyId: values["key-id"],
+        privateKeyPem: privPem,
+        updates: keyring.keys,
+        ttlDays: Number(values["ttl-days"]),
+      });
+      io.stdout(token);
       return 0;
     }
 
