@@ -291,5 +291,36 @@ describe("Issuer CLI & Vendor Studio asset encryption integration", () => {
     expect(listRes.ok).toBe(true);
     expect(listRes.currentPath).toBe(projectDir);
     expect(listRes.entries.some((e: { name: string }) => e.name === "app.py")).toBe(true);
+
+    // Delete asset key, signing key, and clear history
+    const delAsset = await (
+      await fetch(`${baseUrl}/api/assets/delete-key`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: "tfrenzy-ocr" }),
+      })
+    ).json();
+    expect(delAsset.ok).toBe(true);
+    expect(delAsset.state.assetProducts).toEqual([]);
+
+    const delKey = await (
+      await fetch(`${baseUrl}/api/keys/delete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keyId: "pkg-k1" }),
+      })
+    ).json();
+    expect(delKey.ok).toBe(true);
+    expect(delKey.state.keys).toEqual([]);
+
+    const clearHist = await (
+      await fetch(`${baseUrl}/api/history/delete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clearAll: true }),
+      })
+    ).json();
+    expect(clearHist.ok).toBe(true);
+    expect(clearHist.state.issuedLicenses).toEqual([]);
   });
 });

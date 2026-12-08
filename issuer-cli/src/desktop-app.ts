@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import canonicalize from "canonicalize";
 import {
   copyPythonSdkToFolder,
+  deleteProductAssetKeys,
   ensureProductAssetKey,
   encryptAssetsWithStore,
   getProductAssetKeysMap,
@@ -20,6 +21,7 @@ import {
 const execFileAsync = promisify(execFile);
 import {
   computeSpkiFingerprint,
+  deleteKeyFromStore,
   generateKeyForId,
   readOrInitKeyring,
   setKeyStatusInKeyring,
@@ -500,6 +502,26 @@ export function createVendorDesktopServer(
         return;
       }
 
+      if (method === "POST" && urlPath === "/api/keys/delete") {
+        const body = await readJsonBody(req);
+        const keyId = typeof body.keyId === "string" ? body.keyId.trim() : "";
+        if (!keyId) {
+          sendJson(res, 400, { ok: false, error: "keyId is required." });
+          return;
+        }
+        await deleteKeyFromStore(keyId, {
+          keyringPath: paths.keyringPath,
+          keysDir: paths.keysDir,
+        });
+        const syncedTo = await syncKeyringToTargets(paths.keyringPath, sdkTargets);
+        sendJson(res, 200, {
+          ok: true,
+          syncedTo,
+          state: await getVendorState(paths),
+        });
+        return;
+      }
+
       if (method === "POST" && urlPath === "/api/keys/sync-sdks") {
         const syncedTo = await syncKeyringToTargets(paths.keyringPath, sdkTargets);
         sendJson(res, 200, { ok: true, syncedTo });
@@ -552,6 +574,36 @@ export function createVendorDesktopServer(
         sendJson(res, 200, {
           ok: true,
           ...rotated,
+          state: await getVendorState(paths),
+        });
+        return;
+      }
+
+      if (method === "POST" && urlPath === "/api/assets/delete-key") {
+        const body = await readJsonBody(req);
+        const productId = typeof body.productId === "string" ? body.productId.trim() : "";
+        if (!productId) {
+          sendJson(res, 400, { ok: false, error: "productId is required." });
+          return;
+        }
+        await deleteProductAssetKeys(productId, paths.assetKeysPath);
+        sendJson(res, 200, {
+          ok: true,
+          state: await getVendorState(paths),
+        });
+        return;
+      }
+
+      if (method === "POST" && urlPath === "/api/history/delete") {
+        const body = await readJsonBody(req);
+        const clearAll = body.clearAll === true;
+        const targetId = typeof body.id === "string" ? body.id.trim() : "";
+        const list = await readRegistry(paths);
+        const next = clearAll ? [] : list.filter((item) => item.id !== targetId);
+        await mkdir(path.dirname(paths.registryPath), { recursive: true });
+        await writeFile(paths.registryPath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+        sendJson(res, 200, {
+          ok: true,
           state: await getVendorState(paths),
         });
         return;

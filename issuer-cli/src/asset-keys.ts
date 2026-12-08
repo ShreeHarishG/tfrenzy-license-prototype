@@ -247,6 +247,23 @@ export async function getProductAssetKeysMap(
   return Object.keys(map).length > 0 ? map : undefined;
 }
 
+export async function deleteProductAssetKeys(
+  productIdInput: string,
+  storePath: string,
+): Promise<boolean> {
+  const productId = productIdInput.trim();
+  if (!productId) {
+    throw new Error("productId is required.");
+  }
+  const doc = await readOrInitAssetKeyStore(storePath);
+  if (!doc.products[productId]) {
+    return false;
+  }
+  delete doc.products[productId];
+  await writeAssetKeyStore(storePath, doc);
+  return true;
+}
+
 export async function listAssetKeySummaries(storePath: string): Promise<
   Array<{
     productId: string;

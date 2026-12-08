@@ -4,7 +4,7 @@ import {
   createPublicKey,
   generateKeyPairSync,
 } from "node:crypto";
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 export interface KeyringEntry {
@@ -161,4 +161,30 @@ export async function revokeKeyInKeyring(
   keyringPath: string,
 ): Promise<string> {
   return setKeyStatusInKeyring(keyIdInput, keyringPath, "revoked");
+}
+
+/**
+ * Permanently deletes a keyId from keyring.json and removes its local PEM files if present.
+ */
+export async function deleteKeyFromStore(
+  keyIdInput: string,
+  options: { keyringPath: string; keysDir?: string },
+): Promise<boolean> {
+  const keyId = sanitizeKeyId(keyIdInput);
+  const resolved = path.resolve(options.keyringPath);
+  const keyring = await readOrInitKeyring(resolved);
+  const existed = Boolean(keyring.keys[keyId]);
+  delete keyring.keys[keyId];
+  await writeFile(resolved, `${JSON.stringify(keyring, null, 2)}\n`, "utf8");
+
+  if (options.keysDir) {
+    const keysDir = path.resolve(options.keysDir);
+    for (const fileName of [`${keyId}.private.pem`, `${keyId}.public.pem`]) {
+      const target = path.join(keysDir, fileName);
+      if (await fileExists(target)) {
+        await unlink(target);
+      }
+    }
+  }
+  return existed;
 }

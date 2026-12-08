@@ -6,22 +6,27 @@
   <title>TFrenzy Vendor Studio</title>
   <style>
     :root {
-      --bg: #F8FAFC;
+      --bg: #F4F6FA;
       --surface: #FFFFFF;
+      --surface-subtle: #F8FAFC;
       --border: #E2E8F0;
+      --border-strong: #CBD5E1;
       --text: #0F172A;
+      --text-soft: #334155;
       --muted: #64748B;
       --accent: #4F46E5;
       --accent-hover: #4338CA;
       --accent-soft: #EEF2FF;
       --emerald: #10B981;
-      --emerald-hover: #059669;
       --emerald-soft: #ECFDF5;
       --emerald-text: #065F46;
+      --amber-soft: #FFFBEB;
+      --amber-border: #FDE68A;
+      --amber-text: #92400E;
       --danger: #EF4444;
       --danger-soft: #FEF2F2;
       --danger-text: #991B1B;
-      --shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.05), 0 4px 10px -6px rgba(15, 23, 42, 0.03);
+      --shadow-card: 0 12px 30px -8px rgba(15, 23, 42, 0.06), 0 4px 10px -4px rgba(15, 23, 42, 0.03);
       --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
@@ -32,19 +37,22 @@
       margin: 0;
       min-height: 100%;
       font-family: var(--sans);
-      background: var(--bg);
+      background:
+        radial-gradient(circle at 12% 0%, rgba(99, 102, 241, 0.07), transparent 40%),
+        radial-gradient(circle at 88% 8%, rgba(16, 185, 129, 0.05), transparent 36%),
+        var(--bg);
       color: var(--text);
       -webkit-font-smoothing: antialiased;
     }
 
-    /* TOP HEADER BAR (64px) */
+    /* TOPBAR */
     .topbar {
       position: sticky;
       top: 0;
       z-index: 20;
       height: 64px;
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(8px);
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
       padding: 0 24px;
       display: grid;
@@ -61,54 +69,66 @@
     }
 
     .logo-badge {
-      width: 32px;
-      height: 32px;
-      border-radius: 9px;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
       background: linear-gradient(135deg, #4F46E5 0%, #6366F1 100%);
       color: #FFFFFF;
       font-weight: 800;
-      font-size: 15px;
+      font-size: 16px;
       letter-spacing: -0.02em;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 2px 6px rgba(79, 70, 229, 0.28);
+      box-shadow: 0 4px 10px rgba(79, 70, 229, 0.28);
+    }
+
+    .brand-meta {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
     }
 
     .brand-title {
-      font-size: 15px;
+      font-size: 14.5px;
       font-weight: 700;
       letter-spacing: -0.015em;
       color: var(--text);
     }
 
-    /* SEGMENTED TOP NAV PILLS */
+    .brand-ver {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
     .nav-pills {
       display: inline-flex;
-      background: #F1F5F9;
+      background: #EEF2F7;
       padding: 4px;
-      border-radius: 10px;
+      border-radius: 11px;
       border: 1px solid var(--border);
-      gap: 2px;
+      gap: 3px;
       justify-self: center;
     }
 
     .nav-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       border: none;
       background: transparent;
       color: var(--muted);
       font-family: var(--sans);
       font-size: 13px;
       font-weight: 600;
-      padding: 6px 14px;
-      border-radius: 7px;
+      padding: 7px 14px;
+      border-radius: 8px;
       cursor: pointer;
       transition: all 0.15s ease;
     }
 
-    .nav-pill:hover {
-      color: var(--text);
-    }
+    .nav-pill:hover { color: var(--text); }
 
     .nav-pill.active {
       background: var(--surface);
@@ -129,7 +149,7 @@
       gap: 7px;
       height: 36px;
       padding: 0 13px;
-      border-radius: 8px;
+      border-radius: 9px;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text);
@@ -138,22 +158,73 @@
       font-weight: 600;
       cursor: pointer;
       transition: all 0.15s ease;
+      white-space: nowrap;
     }
 
     .btn-ghost:hover {
-      background: #F8FAFC;
-      border-color: #CBD5E1;
+      background: var(--surface-subtle);
+      border-color: var(--border-strong);
     }
 
-    /* MAIN FOCUSED CONTAINER */
+    /* MAIN SHELL */
     .container {
-      max-width: 640px;
-      margin: 36px auto 56px;
-      padding: 0 16px;
+      max-width: 780px;
+      margin: 28px auto 64px;
+      padding: 0 18px;
+    }
+
+    /* STATS STRIP */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .stat-tile {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+
+    .stat-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .stat-value {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      margin-top: 2px;
+    }
+
+    .stat-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 15px;
+    }
+
+    .stat-icon.green {
+      background: var(--emerald-soft);
+      color: var(--emerald-text);
     }
 
     .panel { display: none; }
-    .panel.active { display: block; animation: fadeIn 0.18s ease-out; }
+    .panel.active { display: block; animation: fadeIn 0.16s ease-out; }
 
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(4px); }
@@ -164,36 +235,37 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 28px;
-      box-shadow: var(--shadow);
+      padding: 26px 28px;
+      box-shadow: var(--shadow-card);
     }
 
     .card-header {
       margin-bottom: 22px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #F1F5F9;
     }
 
     .card-header h1 {
-      margin: 0 0 6px;
-      font-size: 20px;
+      margin: 0 0 5px;
+      font-size: 19.5px;
       font-weight: 700;
       letter-spacing: -0.02em;
     }
 
     .card-header p {
       margin: 0;
-      font-size: 14px;
+      font-size: 13.5px;
       color: var(--muted);
-      line-height: 1.45;
+      line-height: 1.5;
     }
 
-    /* SETUP BANNER */
     .setup-banner {
-      background: #FFFBEB;
-      border: 1px solid #FDE68A;
-      color: #92400E;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-text);
       border-radius: 12px;
-      padding: 14px 16px;
-      margin-bottom: 18px;
+      padding: 13px 16px;
+      margin-bottom: 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -201,22 +273,43 @@
       font-size: 13px;
     }
 
-    /* FORM SECTIONS */
-    .step-block {
-      margin-bottom: 20px;
+    /* STEPS & INPUTS */
+    .step-block { margin-bottom: 20px; }
+
+    .section-divider {
+      border: none;
+      border-top: 1px solid #F1F5F9;
+      margin: 22px 0;
     }
 
     .field-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 7px;
+      gap: 10px;
+      margin-bottom: 8px;
     }
 
     .field-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
       font-size: 13px;
       font-weight: 600;
       color: var(--text);
+    }
+
+    .step-num {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
 
     .btn-mini {
@@ -224,24 +317,26 @@
       align-items: center;
       gap: 5px;
       border: 1px solid var(--border);
-      background: #F8FAFC;
-      color: #334155;
+      background: var(--surface-subtle);
+      color: var(--text-soft);
       font-family: var(--sans);
       font-size: 12px;
       font-weight: 600;
-      padding: 4px 10px;
-      border-radius: 6px;
+      padding: 5px 10px;
+      border-radius: 7px;
       cursor: pointer;
       transition: all 0.15s ease;
     }
 
-    .btn-mini:hover {
+    .btn-mini:hover:not(:disabled) {
       background: #F1F5F9;
-      border-color: #CBD5E1;
+      border-color: var(--border-strong);
       color: var(--text);
     }
 
-    textarea, input[type="text"], input[type="number"], select {
+    .btn-mini:disabled { opacity: 0.6; cursor: wait; }
+
+    textarea, input[type="text"], input[type="number"], input[type="search"], select {
       width: 100%;
       font-family: var(--sans);
       font-size: 13.5px;
@@ -266,21 +361,22 @@
       box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
     }
 
-    /* LIVE STATUS BADGE */
+    /* LIVE DECODED CHIPS */
     .req-status {
       margin-top: 8px;
       font-size: 12.5px;
       color: var(--muted);
       display: flex;
       align-items: center;
-      gap: 6px;
-      min-height: 22px;
+      flex-wrap: wrap;
+      gap: 7px;
+      min-height: 24px;
     }
 
     .status-badge {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       padding: 3px 10px;
       border-radius: 999px;
       font-size: 12px;
@@ -297,6 +393,12 @@
       background: var(--danger-soft);
       color: var(--danger-text);
       border: 1px solid #FECACA;
+    }
+
+    .status-badge.info {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid #C7D2FE;
     }
 
     /* SEGMENTED ACTION PILLS */
@@ -343,20 +445,17 @@
     .dur-pill {
       border: 1px solid var(--border);
       background: var(--surface);
-      color: #334155;
+      color: var(--text-soft);
       font-family: var(--sans);
       font-size: 12.5px;
       font-weight: 600;
-      padding: 7px 13px;
+      padding: 7px 14px;
       border-radius: 8px;
       cursor: pointer;
       transition: all 0.15s ease;
     }
 
-    .dur-pill:hover {
-      border-color: #CBD5E1;
-      background: #F8FAFC;
-    }
+    .dur-pill:hover { border-color: var(--border-strong); background: var(--surface-subtle); }
 
     .dur-pill.active {
       background: var(--accent-soft);
@@ -384,18 +483,15 @@
       color: var(--muted);
     }
 
-    .expiry-preview strong {
-      color: var(--text);
-      font-weight: 600;
-    }
+    .expiry-preview strong { color: var(--text); font-weight: 600; }
 
-    /* PROGRESSIVE DISCLOSURE ACCORDION */
+    /* ACCORDION */
     details.accordion {
       border: 1px solid var(--border);
-      border-radius: 10px;
-      background: #F8FAFC;
+      border-radius: 11px;
+      background: var(--surface-subtle);
       padding: 10px 14px;
-      margin-bottom: 22px;
+      margin-bottom: 18px;
     }
 
     details.accordion summary {
@@ -403,7 +499,7 @@
       list-style: none;
       font-size: 13px;
       font-weight: 600;
-      color: #334155;
+      color: var(--text-soft);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -411,17 +507,13 @@
     }
 
     details.accordion summary::-webkit-details-marker { display: none; }
-
     details.accordion summary::after {
       content: "▾";
       font-size: 12px;
       color: var(--muted);
       transition: transform 0.15s ease;
     }
-
-    details.accordion[open] summary::after {
-      transform: rotate(180deg);
-    }
+    details.accordion[open] summary::after { transform: rotate(180deg); }
 
     .accordion-body {
       margin-top: 12px;
@@ -432,29 +524,68 @@
       gap: 12px;
     }
 
-    @media (max-width: 560px) {
-      .accordion-body { grid-template-columns: 1fr; }
-      .topbar { grid-template-columns: auto 1fr auto; padding: 0 12px; }
-      .brand-title { display: none; }
+    /* CHECK OPTION CARDS */
+    .option-card-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin: 12px 0 16px;
+    }
+
+    .option-check-card {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-subtle);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .option-check-card:hover {
+      border-color: var(--border-strong);
+      background: #F1F5F9;
+    }
+
+    .option-check-card input {
+      margin-top: 2px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .option-check-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      display: block;
+    }
+
+    .option-check-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+      display: block;
     }
 
     /* PRIMARY CTA */
     .btn-primary-cta {
       width: 100%;
-      height: 48px;
+      height: 46px;
       border: none;
       border-radius: 10px;
-      background: var(--accent);
+      background: linear-gradient(135deg, #4F46E5 0%, #5B53EE 100%);
       color: #FFFFFF;
       font-family: var(--sans);
-      font-size: 14.5px;
+      font-size: 14px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s ease, transform 0.08s ease;
-      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+      transition: filter 0.15s ease, transform 0.08s ease;
+      box-shadow: 0 6px 16px rgba(79, 70, 229, 0.24);
     }
 
-    .btn-primary-cta:hover { background: var(--accent-hover); }
+    .btn-primary-cta:hover { filter: brightness(1.05); }
     .btn-primary-cta:active { transform: translateY(1px); }
 
     .error-inline {
@@ -468,20 +599,20 @@
       font-weight: 500;
     }
 
-    /* OUTPUT SECTION */
+    /* TOKEN RESULT */
     .token-placeholder {
-      margin-top: 18px;
+      margin-top: 16px;
       padding: 16px;
-      border: 1px dashed #CBD5E1;
+      border: 1px dashed var(--border-strong);
       border-radius: 12px;
       text-align: center;
       font-size: 12.5px;
       color: var(--muted);
-      background: #F8FAFC;
+      background: var(--surface-subtle);
     }
 
     .token-result-card {
-      margin-top: 20px;
+      margin-top: 18px;
       border: 1px solid #A7F3D0;
       border-radius: 12px;
       overflow: hidden;
@@ -497,12 +628,11 @@
       align-items: center;
       justify-content: space-between;
       border-bottom: 1px solid #A7F3D0;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
     .token-ready-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
       font-size: 13px;
       font-weight: 700;
       color: var(--emerald-text);
@@ -513,13 +643,11 @@
       font-weight: 600;
       color: #047857;
       background: #D1FAE5;
-      padding: 2px 9px;
+      padding: 2px 10px;
       border-radius: 999px;
     }
 
-    .token-result-body {
-      padding: 14px;
-    }
+    .token-result-body { padding: 14px; }
 
     .token-display {
       background: #0F172A;
@@ -530,7 +658,7 @@
       padding: 11px 13px;
       border-radius: 9px;
       word-break: break-all;
-      max-height: 76px;
+      max-height: 82px;
       overflow-y: auto;
       user-select: all;
     }
@@ -557,10 +685,7 @@
     }
 
     .btn-copy-token:hover { background: #1E293B; }
-
-    .btn-copy-token.copied {
-      background: var(--emerald);
-    }
+    .btn-copy-token.copied { background: var(--emerald); }
 
     .btn-text {
       border: none;
@@ -574,16 +699,13 @@
       cursor: pointer;
     }
 
-    .btn-text:hover {
-      color: var(--text);
-      background: #F1F5F9;
-    }
+    .btn-text:hover { color: var(--text); background: #F1F5F9; }
 
-    /* KEYS & HISTORY TABLES */
+    /* FORMS & TABLES */
     .inline-form {
       display: flex;
       gap: 10px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     .btn-secondary {
@@ -602,6 +724,13 @@
 
     .btn-secondary:hover { background: var(--accent-hover); }
 
+    .table-wrap {
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+
     table {
       width: 100%;
       border-collapse: collapse;
@@ -615,17 +744,19 @@
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--muted);
-      padding: 8px 10px;
+      padding: 10px 12px;
+      background: var(--surface-subtle);
       border-bottom: 1px solid var(--border);
     }
 
     td {
-      padding: 11px 10px;
+      padding: 11px 12px;
       border-bottom: 1px solid #F1F5F9;
       vertical-align: middle;
     }
 
     tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: #FAFBFD; }
 
     code {
       font-family: var(--mono);
@@ -643,15 +774,8 @@
       font-weight: 600;
     }
 
-    .pill-status.active {
-      background: var(--emerald-soft);
-      color: var(--emerald-text);
-    }
-
-    .pill-status.revoked {
-      background: var(--danger-soft);
-      color: var(--danger-text);
-    }
+    .pill-status.active { background: var(--emerald-soft); color: var(--emerald-text); }
+    .pill-status.revoked { background: var(--danger-soft); color: var(--danger-text); }
 
     .btn-table {
       border: 1px solid var(--border);
@@ -665,18 +789,60 @@
       cursor: pointer;
     }
 
-    .btn-table:hover { background: #F8FAFC; }
+    .btn-table:hover { background: var(--surface-subtle); }
     .btn-table.danger { color: var(--danger-text); border-color: #FECACA; }
     .btn-table.danger:hover { background: var(--danger-soft); }
     .btn-table.ok { color: var(--emerald-text); border-color: #A7F3D0; }
     .btn-table.ok:hover { background: var(--emerald-soft); }
+
+    .cmd-box {
+      background: #0F172A;
+      color: #E2E8F0;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      overflow-x: auto;
+      white-space: nowrap;
+      margin-top: 6px;
+    }
+
+    /* TOAST */
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 60;
+      background: #0F172A;
+      color: #FFFFFF;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.25);
+      display: none;
+      animation: fadeIn 0.15s ease-out;
+    }
+
+    .toast.error { background: #991B1B; }
+
+    @media (max-width: 720px) {
+      .stats-strip { grid-template-columns: 1fr; }
+      .accordion-body { grid-template-columns: 1fr; }
+      .topbar { grid-template-columns: auto 1fr auto; padding: 0 12px; }
+      .brand-meta { display: none; }
+      .nav-pill { padding: 6px 10px; font-size: 12px; }
+    }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <div class="logo-badge">T</div>
-      <span class="brand-title">Vendor Studio</span>
+      <div class="brand-meta">
+        <span class="brand-title">Vendor Studio</span>
+        <span class="brand-ver">TFrenzy Shield v0.25</span>
+      </div>
     </div>
 
     <nav class="nav-pills" aria-label="Primary Navigation">
@@ -688,18 +854,42 @@
 
     <div class="header-actions">
       <button id="syncSdksBtn" class="btn-ghost" onclick="syncSdks()">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="23 4 23 10 17 10"></polyline>
           <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
         </svg>
-        Sync Keys to SDKs
+        Sync Keys
       </button>
     </div>
   </header>
 
   <main class="container">
+    <div class="stats-strip">
+      <div class="stat-tile">
+        <div>
+          <div class="stat-label">Active Signing Keys</div>
+          <div id="statKeys" class="stat-value">0</div>
+        </div>
+        <div class="stat-icon">🔑</div>
+      </div>
+      <div class="stat-tile">
+        <div>
+          <div class="stat-label">Protected Products</div>
+          <div id="statProducts" class="stat-value">0</div>
+        </div>
+        <div class="stat-icon green">🛡️</div>
+      </div>
+      <div class="stat-tile">
+        <div>
+          <div class="stat-label">Tokens Issued</div>
+          <div id="statTokens" class="stat-value">0</div>
+        </div>
+        <div class="stat-icon">📜</div>
+      </div>
+    </div>
+
     <div id="noKeyWarning" class="setup-banner" style="display:none;">
-      <span><strong>First-time setup:</strong> Create a signing key before issuing tokens.</span>
+      <span><strong>First-time setup:</strong> Create an Ed25519 signing key before issuing client tokens.</span>
       <button class="btn-secondary" onclick="quickCreateDefaultKey()">Create Key (tfrenzy-2026-11)</button>
     </div>
 
@@ -708,29 +898,21 @@
       <div class="card">
         <div class="card-header">
           <h1>Generate Client Token</h1>
-          <p>Paste a client request code to issue an activation or reset token.</p>
+          <p>Paste a client <code>TFREQ1</code> request code to issue a hardware-bound, encrypted response token.</p>
         </div>
 
-        <!-- STEP 1: REQUEST CODE -->
         <div class="step-block">
           <div class="field-header">
-            <label class="field-label" for="reqCodeInput">Client Request Code</label>
-            <button type="button" class="btn-mini" onclick="pasteRequestCode()">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-              </svg>
-              Paste from Clipboard
-            </button>
+            <label class="field-label" for="reqCodeInput"><span class="step-num">1</span> Client Request Code</label>
+            <button type="button" class="btn-mini" onclick="pasteRequestCode()">📋 Paste Clipboard</button>
           </div>
           <textarea id="reqCodeInput" class="mono-input" rows="3" placeholder="TFREQ1.eyJ..." oninput="tryDecodeRequest()"></textarea>
           <div id="reqStatus" class="req-status">Waiting for a <code>TFREQ1</code> code copied from the client app.</div>
         </div>
 
-        <!-- STEP 2: ACTION & VALIDITY -->
         <div class="step-block">
           <div class="field-header">
-            <span class="field-label">Action</span>
+            <span class="field-label"><span class="step-num">2</span> Action &amp; Validity</span>
           </div>
           <div class="segmented-3">
             <button type="button" id="act-activate" class="seg-btn active" onclick="setActionMode('activate')">Activate / Renew</button>
@@ -738,8 +920,7 @@
             <button type="button" id="act-rotate-key" class="seg-btn" onclick="setActionMode('rotate-key')">Rotate Key</button>
           </div>
 
-          <div id="validityWrap" style="margin-top:16px;">
-            <span class="field-label">Validity Duration</span>
+          <div id="validityWrap" style="margin-top:14px;">
             <div class="duration-row">
               <button type="button" class="dur-pill" data-days="30" onclick="selectDuration(30)">30 Days</button>
               <button type="button" class="dur-pill active" data-days="90" onclick="selectDuration(90)">90 Days</button>
@@ -755,32 +936,29 @@
           <div id="fixedValidityNote" class="expiry-preview" style="display:none; margin-top:12px;"></div>
         </div>
 
-        <!-- STEP 3: PROGRESSIVE DISCLOSURE -->
         <details class="accordion">
-          <summary>Optional details (Client name, signing key &amp; asset unlock)</summary>
+          <summary>Optional details (Client label, signing key &amp; asset unlock)</summary>
           <div class="accordion-body">
             <div>
               <label class="field-label" for="tokClientLabel" style="display:block; margin-bottom:6px;">Client Name (optional)</label>
-              <input id="tokClientLabel" type="text" placeholder="e.g. Acme Lab" />
+              <input id="tokClientLabel" type="text" placeholder="e.g. Acme Vision Edge" />
             </div>
             <div>
               <label class="field-label" for="tokKeyIdSelect" style="display:block; margin-bottom:6px;">Signing Key</label>
               <select id="tokKeyIdSelect"></select>
             </div>
-            <div style="grid-column: 1 / -1; display:flex; align-items:center; gap:8px; margin-top:4px;">
+            <div style="grid-column: 1 / -1; display:flex; align-items:center; gap:8px; margin-top:2px;">
               <input id="includeAssetKeysChk" type="checkbox" checked />
               <label for="includeAssetKeysChk" style="font-size:13px; color:var(--text);">Automatically embed product asset decryption keys (for <code>.tfenc</code> models &amp; files)</label>
             </div>
           </div>
         </details>
 
-        <!-- PRIMARY CTA -->
         <button type="button" class="btn-primary-cta" onclick="issueCompactToken()">Generate Encrypted Token</button>
         <div id="tokError" class="error-inline" style="display:none;"></div>
 
-        <!-- OUTPUT SECTION -->
         <div id="tokenPlaceholder" class="token-placeholder">
-          Your encrypted, signed token will appear here after generation.
+          Your encrypted, signed token will appear here after generation (tip: press Ctrl+Enter).
         </div>
 
         <div id="tokenResultCard" class="token-result-card" style="display:none;">
@@ -792,7 +970,7 @@
             <div id="tokenOutput" class="token-display"></div>
             <div class="token-actions">
               <button id="copyTokBtn" type="button" class="btn-copy-token" onclick="copyGeneratedToken()">Copy Token</button>
-              <button type="button" class="btn-text" onclick="clearTokenFlow()">Clear / New Token</button>
+              <button type="button" class="btn-text" onclick="clearTokenFlow()">Clear / New</button>
             </div>
           </div>
         </div>
@@ -803,54 +981,73 @@
     <section id="panel-assets" class="panel">
       <div class="card">
         <div class="card-header">
-          <h1>Protect Models &amp; Assets</h1>
-          <p>Encrypt <code>.pt</code>, <code>.safetensors</code>, images &amp; raw files with AES-256-GCM (<code>TFENC1</code>). Keys are kept here and embedded inside each client's encrypted <code>TFLIC2</code> token automatically.</p>
+          <h1>Protect Models, Code &amp; Assets</h1>
+          <p>Encrypt <code>.pt</code>, <code>.safetensors</code>, images, raw files (or even <code>.py</code> scripts) into <code>.tfenc</code>. Product keys stay only on this vendor PC and seal automatically inside client <code>TFLIC2</code> tokens.</p>
         </div>
 
         <div class="step-block">
           <div class="field-header">
-            <label class="field-label" for="assetProductInput">Product ID</label>
+            <label class="field-label" for="assetProductInput"><span class="step-num">1</span> Product Asset Key</label>
           </div>
           <div class="inline-form">
-            <input id="assetProductInput" type="text" value="tfrenzy-ocr" placeholder="e.g. tfrenzy-ocr" />
+            <input id="assetProductInput" type="text" value="tfrenzy-ocr" placeholder="e.g. tfrenzy-ocr" oninput="updateProductionHelpers()" />
             <button type="button" class="btn-secondary" onclick="initProductAssetKey()">Create / Show Key</button>
             <button type="button" class="btn-ghost" onclick="rotateProductAssetKey()">Rotate Key</button>
           </div>
-          <div id="assetKeyBanner" style="display:none; margin-bottom:14px;"></div>
+          <div id="assetKeyBanner" style="display:none; margin-bottom:12px;"></div>
         </div>
+
+        <hr class="section-divider" />
 
         <div class="step-block">
           <div class="field-header">
-            <label class="field-label" for="assetPathInput">1. Choose Client Folder or Model File</label>
+            <label class="field-label" for="assetPathInput"><span class="step-num">2</span> Choose Client Folder or File</label>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
               <button id="btnPickFolder" type="button" class="btn-mini" onclick="pickAssetPath('folder', this)">📁 Browse Folder...</button>
               <button id="btnPickFile" type="button" class="btn-mini" onclick="pickAssetPath('file', this)">📄 Browse File...</button>
               <button type="button" class="btn-mini" onclick="openInAppBrowser()">🗂️ Browse In-App</button>
             </div>
           </div>
-          <input id="assetPathInput" type="text" placeholder="Click Browse Folder (or paste folder/file path)..." style="margin-bottom:10px;" />
+          <input id="assetPathInput" type="text" placeholder="Click Browse Folder (or paste folder/file path)..." oninput="updateProductionHelpers()" />
 
-          <div style="display:flex; flex-direction:column; gap:8px; margin:10px 0 14px; font-size:13px;">
-            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+          <div class="option-card-grid">
+            <label class="option-check-card">
               <input id="copySdkChk" type="checkbox" checked />
-              <span>Also copy <code>tfrenzy_shield/</code> client SDK + synced <code>keyring.json</code> into this folder (ready to ship!)</span>
+              <div>
+                <span class="option-check-title">Copy <code>tfrenzy_shield/</code> client SDK &amp; synced <code>keyring.json</code> into this folder</span>
+                <span class="option-check-sub">Packages everything directly inside the selected folder so it's ready to ship.</span>
+              </div>
             </label>
-            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+            <label class="option-check-card">
               <input id="deleteSourceChk" type="checkbox" />
-              <span>Remove unencrypted original files after creating <code>.tfenc</code> (keeps code scripts safe)</span>
+              <div>
+                <span class="option-check-title">Remove unencrypted original files after creating <code>.tfenc</code></span>
+                <span class="option-check-sub">Deletes plaintext <code>.pt</code>, images, and raw data once encrypted.</span>
+              </div>
+            </label>
+            <label class="option-check-card">
+              <input id="skipCodeChk" type="checkbox" checked />
+              <div>
+                <span class="option-check-title">Keep source scripts readable (<code>.py</code>, <code>.js</code>, <code>.ts</code>, <code>.md</code>)</span>
+                <span class="option-check-sub">Uncheck to also encrypt <code>.py</code> scripts into <code>.py.tfenc</code> (run via <code>python -m tfrenzy_shield run ...</code>).</span>
+              </div>
             </label>
           </div>
 
-          <details class="accordion" style="margin-bottom:14px;">
-            <summary>Advanced options (custom output folder / include script extensions)</summary>
+          <details class="accordion" style="margin-bottom:16px;">
+            <summary>Custom output path &amp; Production CLI commands (Lockdown / Server)</summary>
             <div class="accordion-body">
               <div style="grid-column: 1 / -1;">
-                <label class="field-label" for="assetOutInput" style="display:block; margin-bottom:6px;">Optional separate output folder (leave blank to save right inside the selected folder)</label>
-                <input id="assetOutInput" type="text" placeholder="Leave blank = save .tfenc + SDK in the same selected folder" />
+                <label class="field-label" for="assetOutInput" style="display:block; margin-bottom:6px;">Optional separate output folder (blank = save right inside selected folder)</label>
+                <input id="assetOutInput" type="text" placeholder="Leave blank = in-place inside selected folder" />
               </div>
-              <div style="grid-column: 1 / -1; display:flex; align-items:center; gap:8px;">
-                <input id="skipCodeChk" type="checkbox" checked />
-                <label for="skipCodeChk" style="font-size:13px;">Skip source code files (<code>.py</code>, <code>.js</code>, <code>.ts</code>, <code>.md</code>) so Streamlit entrypoints keep running</label>
+              <div style="grid-column: 1 / -1;">
+                <span class="field-label" style="font-size:12px;">Windows Folder Lockdown Command (run as Admin in production):</span>
+                <div id="cmdLockPreview" class="cmd-box"></div>
+              </div>
+              <div style="grid-column: 1 / -1;">
+                <span class="field-label" style="font-size:12px;">Zero-Secret Inference Server Command (weights never leave server):</span>
+                <div id="cmdServePreview" class="cmd-box"></div>
               </div>
             </div>
           </details>
@@ -859,16 +1056,20 @@
           <div id="assetEncryptResult" style="display:none; margin-top:12px; padding:12px 14px; border-radius:10px;"></div>
         </div>
 
-        <table>
-          <thead>
-            <tr>
-              <th>Product ID</th>
-              <th>Active Key</th>
-              <th>Python CLI Key</th>
-            </tr>
-          </thead>
-          <tbody id="assetKeysTableBody"></tbody>
-        </table>
+        <hr class="section-divider" />
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Product ID</th>
+                <th>Active Key</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="assetKeysTableBody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -876,8 +1077,8 @@
     <section id="panel-keys" class="panel">
       <div class="card">
         <div class="card-header">
-          <h1>Keys &amp; Revoke</h1>
-          <p>Manage Ed25519 signing keys. Private keys stay strictly on this PC.</p>
+          <h1>Signing Keys &amp; Revocation</h1>
+          <p>Manage Ed25519 signing keys. <strong>Revoke</strong> invalidates already-issued tokens when synced; <strong>Delete</strong> permanently removes the key files from this PC.</p>
         </div>
 
         <div class="inline-form">
@@ -885,62 +1086,73 @@
           <button type="button" class="btn-secondary" onclick="generateNewKey()">Generate Key</button>
           <button type="button" class="btn-ghost" onclick="window.location='/api/download/keyring'">Download JSON</button>
         </div>
-        <div id="keyBanner" style="display:none; margin-bottom:16px;"></div>
+        <div id="keyBanner" style="display:none; margin-bottom:14px;"></div>
 
-        <table>
-          <thead>
-            <tr>
-              <th>Key ID</th>
-              <th>Status</th>
-              <th>Fingerprint</th>
-              <th style="text-align:right;">Action</th>
-            </tr>
-          </thead>
-          <tbody id="keysTableBody"></tbody>
-        </table>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Key ID</th>
+                <th>Status</th>
+                <th>SHA-256 Fingerprint</th>
+                <th style="text-align:right;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="keysTableBody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
 
-    <!-- PANEL 3: HISTORY -->
+    <!-- PANEL 4: HISTORY -->
     <section id="panel-history" class="panel">
       <div class="card">
         <div class="card-header">
           <h1>Issued Token History</h1>
-          <p>Recent tokens generated from this studio.</p>
+          <p>Search and re-copy tokens previously issued from this studio.</p>
         </div>
 
-        <table>
-          <thead>
-            <tr>
-              <th>Type</th>
-              <th>Client</th>
-              <th>Product</th>
-              <th>Expires</th>
-              <th style="text-align:right;">Copy</th>
-            </tr>
-          </thead>
-          <tbody id="historyTableBody"></tbody>
-        </table>
+        <div class="inline-form">
+          <input id="historySearchInput" type="search" placeholder="Filter by client, product, or token type (TFLIC2, TFRST2)..." oninput="renderHistoryTable()" />
+          <button type="button" class="btn-ghost" style="color:var(--danger-text); border-color:#FECACA;" onclick="handleTwoClickDelete(this, () => clearAllHistory())">Clear All</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Client</th>
+                <th>Product</th>
+                <th>Expires</th>
+                <th style="text-align:right;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
   </main>
 
   <!-- IN-APP DIRECTORY BROWSER MODAL -->
   <div id="fsModal" style="display:none; position:fixed; inset:0; z-index:50; background:rgba(15,23,42,0.45); align-items:center; justify-content:center; padding:16px;">
-    <div style="background:#fff; border-radius:14px; border:1px solid var(--border); width:100%; max-width:560px; max-height:80vh; display:flex; flex-direction:column; box-shadow:0 20px 45px rgba(15,23,42,0.2);">
-      <div style="padding:16px 18px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:10px;">
+    <div style="background:#fff; border-radius:14px; border:1px solid var(--border); width:100%; max-width:580px; max-height:82vh; display:flex; flex-direction:column; box-shadow:0 24px 50px rgba(15,23,42,0.22);">
+      <div style="padding:15px 18px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:10px;">
         <strong style="font-size:15px;">Select Folder or File</strong>
         <button type="button" class="btn-mini" onclick="closeInAppBrowser()">✕ Close</button>
       </div>
-      <div style="padding:10px 18px; background:#F8FAFC; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:6px; flex-wrap:wrap;" id="fsDrivesBar"></div>
+      <div style="padding:10px 18px; background:var(--surface-subtle); border-bottom:1px solid var(--border); display:flex; align-items:center; gap:6px; flex-wrap:wrap;" id="fsDrivesBar"></div>
       <div style="padding:10px 18px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px;">
         <button id="fsUpBtn" type="button" class="btn-mini" onclick="browseUpDir()">↑ Up</button>
         <code id="fsCurrentPath" style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></code>
         <button type="button" class="btn-table ok" onclick="selectCurrentBrowserFolder()">Select This Folder</button>
       </div>
-      <div id="fsEntriesList" style="overflow-y:auto; padding:8px 10px; max-height:360px;"></div>
+      <div id="fsEntriesList" style="overflow-y:auto; padding:8px 10px; max-height:380px;"></div>
     </div>
   </div>
+
+  <div id="toast" class="toast"></div>
 
   <script>
     let currentState = null;
@@ -948,6 +1160,21 @@
     let selectedDays = 90;
     let lastToken = null;
     let copyTimer = null;
+    let toastTimer = null;
+    let lastTargetFolder = null;
+    let currentBrowsePath = "";
+    let currentBrowseParent = null;
+    let currentBrowseDrives = [];
+    let currentBrowseEntries = [];
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = "toast" + (isError ? " error" : "");
+      el.style.display = "block";
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.style.display = "none"; }, 2600);
+    }
 
     async function api(url, method = "GET", body) {
       const res = await fetch(url, {
@@ -1047,11 +1274,12 @@
       if (res.ok) {
         const r = res.request;
         const assetTag = res.assetKeyIds && res.assetKeyIds.length > 0
-          ? ' • <span class="status-badge valid">Asset Key: ' + escapeHtml(res.assetKeyIds.join(", ")) + "</span>"
+          ? '<span class="status-badge info">🔑 Asset Keys: ' + escapeHtml(res.assetKeyIds.join(", ")) + "</span>"
           : "";
         statusEl.innerHTML =
-          '<span class="status-badge valid">✓ Valid TFREQ1 code</span>' +
-          '<span><code>' + escapeHtml(r.productId) + '</code> • ' + escapeHtml(r.installationId.slice(0, 14)) + "...</span>" +
+          '<span class="status-badge valid">✓ Valid TFREQ1</span>' +
+          '<span class="status-badge info">Product: ' + escapeHtml(r.productId) + "</span>" +
+          '<span><code>' + escapeHtml(r.installationId.slice(0, 16)) + "...</code></span>" +
           assetTag;
         if (r.action === "activate" || r.action === "reset-password" || r.action === "rotate-key") {
           setActionMode(r.action);
@@ -1059,13 +1287,63 @@
       } else {
         statusEl.innerHTML =
           '<span class="status-badge invalid">Invalid code</span>' +
-          '<span>' + escapeHtml(res.error) + '</span>';
+          "<span>" + escapeHtml(res.error) + "</span>";
       }
+    }
+
+    function updateProductionHelpers() {
+      const prod = document.getElementById("assetProductInput").value.trim() || "tfrenzy-ocr";
+      const folder = document.getElementById("assetPathInput").value.trim() || "C:\\path\\to\\your-app";
+      document.getElementById("cmdLockPreview").textContent =
+        'python -m tfrenzy_shield lock-folder --path "' + folder + '" --apply';
+      document.getElementById("cmdServePreview").textContent =
+        'python -m tfrenzy_shield serve-yolo --product ' + prod + ' --weights "' + folder + '\\models\\last.pt.tfenc" --port 8765';
+    }
+
+    function renderHistoryTable() {
+      if (!currentState) return;
+      const histBody = document.getElementById("historyTableBody");
+      const query = (document.getElementById("historySearchInput")?.value || "").trim().toLowerCase();
+      const tokensOnly = currentState.issuedLicenses
+        .filter((x) => x.token)
+        .filter((x) => {
+          if (!query) return true;
+          return (
+            x.clientLabel.toLowerCase().includes(query) ||
+            x.productId.toLowerCase().includes(query) ||
+            x.mode.toLowerCase().includes(query)
+          );
+        });
+
+      histBody.innerHTML = tokensOnly.length === 0
+        ? '<tr><td colspan="5" style="color:var(--muted); text-align:center; padding:18px;">No matching tokens found.</td></tr>'
+        : tokensOnly.map((item) => {
+            const expired = Date.parse(item.expiresAt) <= Date.now();
+            const expPill = expired
+              ? '<span class="pill-status revoked" style="margin-left:6px;">Expired</span>'
+              : "";
+            return "<tr>" +
+              "<td><code>" + escapeHtml(item.mode) + "</code></td>" +
+              "<td><strong>" + escapeHtml(item.clientLabel) + "</strong></td>" +
+              "<td><code>" + escapeHtml(item.productId) + "</code></td>" +
+              "<td>" + escapeHtml(item.expiresAt.slice(0, 10)) + expPill + "</td>" +
+              '<td style="text-align:right; white-space:nowrap;">' +
+                '<button id="hist-btn-' + escapeHtml(item.id) + '" class="btn-table" onclick="copyTokenById(\'' + escapeHtml(item.id) + '\')">Copy Token</button> ' +
+                '<button class="btn-table danger" onclick="handleTwoClickDelete(this, () => deleteHistoryEntry(\'' + escapeHtml(item.id) + '\'))">Delete</button>' +
+              "</td>" +
+              "</tr>";
+          }).join("");
     }
 
     function renderState(state) {
       currentState = state;
       const activeKeys = state.keys.filter((k) => k.status === "active" && k.hasPrivateKey);
+      const products = state.assetProducts || [];
+      const tokensOnly = state.issuedLicenses.filter((x) => x.token);
+
+      document.getElementById("statKeys").textContent = String(activeKeys.length);
+      document.getElementById("statProducts").textContent = String(products.length);
+      document.getElementById("statTokens").textContent = String(tokensOnly.length);
       document.getElementById("noKeyWarning").style.display = activeKeys.length === 0 ? "flex" : "none";
 
       const select = document.getElementById("tokKeyIdSelect");
@@ -1083,50 +1361,46 @@
 
       const keysBody = document.getElementById("keysTableBody");
       keysBody.innerHTML = state.keys.length === 0
-        ? '<tr><td colspan="4" style="color:var(--muted);">No signing keys created yet.</td></tr>'
-        : state.keys.map((k) => {
+        ? '<tr><td colspan="4" style="color:var(--muted); text-align:center; padding:18px;">No signing keys created yet.</td></tr>'
+        : state.keys.map((k, idx) => {
             const nextStatus = k.status === "active" ? "revoked" : "active";
             const btnLabel = k.status === "active" ? "Revoke" : "Re-activate";
             const btnClass = k.status === "active" ? "danger" : "ok";
             return "<tr>" +
               "<td><code>" + escapeHtml(k.keyId) + "</code></td>" +
               '<td><span class="pill-status ' + k.status + '">' + k.status.toUpperCase() + "</span></td>" +
-              "<td><code>" + k.fingerprint.slice(0, 16) + "...</code></td>" +
-              '<td style="text-align:right;"><button class="btn-table ' + btnClass + '" onclick="toggleKeyStatus(\'' + k.keyId + '\', \'' + nextStatus + '\')">' + btnLabel + "</button></td>" +
+              "<td><code>" + escapeHtml(k.fingerprint.slice(0, 18)) + "...</code></td>" +
+              '<td style="text-align:right; white-space:nowrap;">' +
+                '<button class="btn-table ' + btnClass + '" onclick="toggleKeyStatusByIdx(' + idx + ', \'' + nextStatus + '\')">' + btnLabel + "</button> " +
+                '<button class="btn-table danger" onclick="handleTwoClickDelete(this, () => deleteSigningKeyByIdx(' + idx + '))">Delete</button>' +
+              "</td>" +
               "</tr>";
           }).join("");
 
-      const histBody = document.getElementById("historyTableBody");
-      const tokensOnly = state.issuedLicenses.filter((x) => x.token);
-      histBody.innerHTML = tokensOnly.length === 0
-        ? '<tr><td colspan="5" style="color:var(--muted);">No tokens issued yet.</td></tr>'
-        : tokensOnly.map((item) =>
-            "<tr>" +
-            "<td><code>" + escapeHtml(item.mode) + "</code></td>" +
-            "<td><strong>" + escapeHtml(item.clientLabel) + "</strong></td>" +
-            "<td><code>" + escapeHtml(item.productId) + "</code></td>" +
-            "<td>" + escapeHtml(item.expiresAt.slice(0, 10)) + "</td>" +
-            '<td style="text-align:right;"><button id="hist-btn-' + item.id + '" class="btn-table" onclick="copyTokenById(\'' + item.id + '\')">Copy Token</button></td>' +
-            "</tr>"
-          ).join("");
-
       const assetBody = document.getElementById("assetKeysTableBody");
       if (assetBody) {
-        const products = state.assetProducts || [];
         assetBody.innerHTML = products.length === 0
-          ? '<tr><td colspan="3" style="color:var(--muted);">No product asset keys created yet.</td></tr>'
-          : products.map((p) =>
+          ? '<tr><td colspan="3" style="color:var(--muted); text-align:center; padding:18px;">No product asset keys created yet.</td></tr>'
+          : products.map((p, idx) =>
               "<tr>" +
               "<td><code>" + escapeHtml(p.productId) + "</code></td>" +
               "<td><code>" + escapeHtml(p.activeKeyId) + "</code></td>" +
-              "<td><button class=\"btn-table\" onclick=\"copyText('" + escapeHtml(p.activeKeyB64Url) + "', this)\">Copy Key</button></td>" +
+              '<td style="text-align:right; white-space:nowrap;">' +
+                '<button class="btn-table" onclick="copyAssetKeyByIdx(' + idx + ', this)">Copy Key</button> ' +
+                '<button class="btn-table danger" onclick="handleTwoClickDelete(this, () => deleteAssetProductByIdx(' + idx + '))">Delete</button>' +
+              "</td>" +
               "</tr>"
             ).join("");
       }
+
+      renderHistoryTable();
     }
 
-    async function copyText(val, btn) {
-      await navigator.clipboard.writeText(val);
+    async function copyAssetKeyByIdx(idx, btn) {
+      const p = (currentState?.assetProducts || [])[idx];
+      if (!p) return;
+      await navigator.clipboard.writeText(p.activeKeyB64Url);
+      showToast("Copied asset key for " + p.productId);
       if (btn) {
         const orig = btn.textContent;
         btn.textContent = "✓ Copied";
@@ -1134,15 +1408,80 @@
       }
     }
 
+    async function toggleKeyStatusByIdx(idx, status) {
+      const k = (currentState?.keys || [])[idx];
+      if (!k) return;
+      await toggleKeyStatus(k.keyId, status);
+    }
+
+    function handleTwoClickDelete(btn, fn) {
+      if (!btn) return;
+      if (btn.dataset.armed === "1") {
+        btn.dataset.armed = "";
+        fn();
+        return;
+      }
+      const orig = btn.textContent;
+      btn.dataset.armed = "1";
+      btn.textContent = "Sure?";
+      btn.style.background = "var(--danger)";
+      btn.style.color = "#fff";
+      setTimeout(() => {
+        if (btn.dataset.armed === "1") {
+          btn.dataset.armed = "";
+          btn.textContent = orig;
+          btn.style.background = "";
+          btn.style.color = "";
+        }
+      }, 2500);
+    }
+
+    async function deleteSigningKeyByIdx(idx) {
+      const k = (currentState?.keys || [])[idx];
+      if (!k) return;
+      const res = await api("/api/keys/delete", "POST", { keyId: k.keyId });
+      if (res.ok) {
+        renderState(res.state);
+        showToast('Deleted signing key "' + k.keyId + '"');
+      } else showToast(res.error || "Delete failed", true);
+    }
+
+    async function deleteAssetProductByIdx(idx) {
+      const p = (currentState?.assetProducts || [])[idx];
+      if (!p) return;
+      const res = await api("/api/assets/delete-key", "POST", { productId: p.productId });
+      if (res.ok) {
+        renderState(res.state);
+        showToast('Deleted asset keys for "' + p.productId + '"');
+      } else showToast(res.error || "Delete failed", true);
+    }
+
+    async function deleteHistoryEntry(id) {
+      const res = await api("/api/history/delete", "POST", { id });
+      if (res.ok) {
+        renderState(res.state);
+        showToast("Removed history entry");
+      } else showToast(res.error || "Delete failed", true);
+    }
+
+    async function clearAllHistory() {
+      const res = await api("/api/history/delete", "POST", { clearAll: true });
+      if (res.ok) {
+        renderState(res.state);
+        showToast("Cleared token history");
+      } else showToast(res.error || "Clear failed", true);
+    }
+
     async function initProductAssetKey() {
       const productId = document.getElementById("assetProductInput").value.trim();
       const res = await api("/api/assets/init-key", "POST", { productId });
       const banner = document.getElementById("assetKeyBanner");
-      banner.style.display = "block";
+      banner.style.display = "inline-flex";
       if (res.ok) {
         banner.className = "status-badge valid";
         banner.textContent = (res.created ? "✓ Created " : "✓ Active ") + res.keyId + " for " + res.productId;
         renderState(res.state);
+        showToast("Product key ready (" + res.keyId + ")");
       } else {
         banner.className = "status-badge invalid";
         banner.textContent = res.error;
@@ -1153,20 +1492,17 @@
       const productId = document.getElementById("assetProductInput").value.trim();
       const res = await api("/api/assets/rotate-key", "POST", { productId });
       const banner = document.getElementById("assetKeyBanner");
-      banner.style.display = "block";
+      banner.style.display = "inline-flex";
       if (res.ok) {
         banner.className = "status-badge valid";
         banner.textContent = "✓ Rotated to " + res.keyId + " for " + res.productId;
         renderState(res.state);
+        showToast("Rotated key to " + res.keyId);
       } else {
         banner.className = "status-badge invalid";
         banner.textContent = res.error;
       }
     }
-
-    let lastTargetFolder = null;
-    let currentBrowsePath = "";
-    let currentBrowseParent = null;
 
     async function pickAssetPath(mode, btn) {
       const resBox = document.getElementById("assetEncryptResult");
@@ -1179,17 +1515,18 @@
         const res = await api("/api/system/pick-path", "POST", { mode });
         if (res.ok && res.path) {
           document.getElementById("assetPathInput").value = res.path;
+          updateProductionHelpers();
         } else if (!res.ok) {
           if (resBox) {
             resBox.style.display = "block";
             resBox.style.background = "var(--danger-soft)";
             resBox.style.border = "1px solid #FECACA";
             resBox.style.color = "var(--danger-text)";
-            resBox.textContent = "Native picker failed (" + (res.error || "unknown error") + "). Use Browse In-App instead.";
+            resBox.textContent = "Native picker failed (" + (res.error || "unknown error") + "). Opening In-App browser.";
           }
           await openInAppBrowser();
         }
-      } catch (err) {
+      } catch {
         await openInAppBrowser();
       } finally {
         if (btn) {
@@ -1209,9 +1546,6 @@
     function closeInAppBrowser() {
       document.getElementById("fsModal").style.display = "none";
     }
-
-    let currentBrowseDrives = [];
-    let currentBrowseEntries = [];
 
     async function loadBrowserDir(dirPath) {
       const res = await api("/api/system/list-dir", "POST", { path: dirPath });
@@ -1246,20 +1580,20 @@
     }
 
     async function browseUpDir() {
-      if (currentBrowseParent) {
-        await loadBrowserDir(currentBrowseParent);
-      }
+      if (currentBrowseParent) await loadBrowserDir(currentBrowseParent);
     }
 
     function selectCurrentBrowserFolder() {
       if (currentBrowsePath) {
         document.getElementById("assetPathInput").value = currentBrowsePath;
+        updateProductionHelpers();
       }
       closeInAppBrowser();
     }
 
     function pickPathFromModal(chosenPath) {
       document.getElementById("assetPathInput").value = chosenPath;
+      updateProductionHelpers();
       closeInAppBrowser();
     }
 
@@ -1298,10 +1632,11 @@
           : "";
         resBox.innerHTML =
           '<div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">' +
-            '<div><strong>✓ Ready!</strong> Encrypted ' + res.result.count + ' asset(s) with <code>' + escapeHtml(res.result.keyId) + '</code> into <code>' + escapeHtml(res.result.targetFolder) + '</code>' + sdkText + '</div>' +
+            '<div><strong>✓ Packaged!</strong> Encrypted ' + res.result.count + ' asset(s) with <code>' + escapeHtml(res.result.keyId) + '</code> in <code>' + escapeHtml(res.result.targetFolder) + '</code>' + sdkText + '</div>' +
             '<button type="button" class="btn-table ok" onclick="openLastFolder()">Open Folder</button>' +
           "</div>";
         renderState(res.state);
+        showToast("Encrypted " + res.result.count + " asset(s)");
       } else {
         resBox.style.background = "var(--danger-soft)";
         resBox.style.border = "1px solid #FECACA";
@@ -1312,6 +1647,7 @@
 
     async function refreshState() {
       renderState(await api("/api/state"));
+      updateProductionHelpers();
     }
 
     async function quickCreateDefaultKey() {
@@ -1319,13 +1655,16 @@
       if (res.ok) {
         renderState(res.state);
         flashSyncedBadge();
-      } else alert(res.error);
+        showToast("Created default signing key tfrenzy-2026-11");
+      } else showToast(res.error, true);
     }
 
     async function syncSdks() {
       const res = await api("/api/keys/sync-sdks", "POST", {});
-      if (res.ok) flashSyncedBadge();
-      else alert(res.error || "Sync failed");
+      if (res.ok) {
+        flashSyncedBadge();
+        showToast("Public keyring synced to Python & Node SDKs");
+      } else showToast(res.error || "Sync failed", true);
     }
 
     function flashSyncedBadge() {
@@ -1335,7 +1674,7 @@
       btn.style.borderColor = "#A7F3D0";
       btn.style.background = "#ECFDF5";
       btn.style.color = "#065F46";
-      btn.textContent = "✓ Synced to SDKs";
+      btn.textContent = "✓ Synced";
       setTimeout(() => {
         btn.style.borderColor = "";
         btn.style.background = "";
@@ -1348,11 +1687,12 @@
       const keyId = document.getElementById("newKeyId").value.trim();
       const res = await api("/api/keys/generate", "POST", { keyId });
       const banner = document.getElementById("keyBanner");
-      banner.style.display = "block";
+      banner.style.display = "inline-flex";
       if (res.ok) {
         banner.className = "status-badge valid";
         banner.textContent = '✓ Created signing key "' + res.keyId + '"';
         renderState(res.state);
+        showToast('Created signing key "' + res.keyId + '"');
       } else {
         banner.className = "status-badge invalid";
         banner.textContent = res.error;
@@ -1361,8 +1701,10 @@
 
     async function toggleKeyStatus(keyId, status) {
       const res = await api("/api/keys/status", "POST", { keyId, status });
-      if (res.ok) renderState(res.state);
-      else alert(res.error);
+      if (res.ok) {
+        renderState(res.state);
+        showToast("Key " + keyId + " marked " + status);
+      } else showToast(res.error, true);
     }
 
     async function issueCompactToken() {
@@ -1404,6 +1746,7 @@
       copyBtn.textContent = "Copy Token";
 
       renderState(res.state);
+      showToast("Token generated cleanly");
     }
 
     async function copyGeneratedToken() {
@@ -1412,6 +1755,7 @@
       const btn = document.getElementById("copyTokBtn");
       btn.classList.add("copied");
       btn.textContent = "✓ Copied to Clipboard";
+      showToast("Token copied to clipboard");
       if (copyTimer) clearTimeout(copyTimer);
       copyTimer = setTimeout(() => {
         btn.classList.remove("copied");
@@ -1435,6 +1779,7 @@
       const item = currentState.issuedLicenses.find((x) => x.id === id);
       if (item && item.token) {
         await navigator.clipboard.writeText(item.token);
+        showToast("Token copied");
         const btn = document.getElementById("hist-btn-" + id);
         if (btn) {
           btn.textContent = "✓ Copied";
@@ -1446,6 +1791,16 @@
         }
       }
     }
+
+    document.addEventListener("keydown", (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
+        if (document.getElementById("panel-token").classList.contains("active")) {
+          issueCompactToken();
+        }
+      } else if (ev.key === "Escape") {
+        closeInAppBrowser();
+      }
+    });
 
     updateExpiryPreview();
     refreshState();
