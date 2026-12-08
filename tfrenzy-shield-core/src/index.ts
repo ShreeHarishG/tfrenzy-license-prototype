@@ -1,4 +1,19 @@
 export {
+  decryptAssetBuffer,
+  decryptAssetFileToBuffer,
+  encryptAssetBuffer,
+  encryptAssetFile,
+  inferAssetType,
+  TFENC_ALG,
+  TFENC_DEFAULT_CHUNK_SIZE,
+  TFENC_MAGIC,
+  TFENC_SUFFIX,
+  type AssetType,
+  type DecryptAssetOptions,
+  type EncryptAssetOptions,
+  type EncryptedAssetHeader,
+} from "./assets/asset-cipher.js";
+export {
   canonicalizeJcsBytes,
   decodeBase64UrlStrict,
 } from "./crypto/canonicalize.js";

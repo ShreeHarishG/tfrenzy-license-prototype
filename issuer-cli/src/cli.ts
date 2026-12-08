@@ -5,6 +5,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
+  ensureProductAssetKey,
+  encryptAssetsWithStore,
+  getProductAssetKeysMap,
+  rotateProductAssetKey,
+} from "./asset-keys.js";
+import {
   generateKeyForId,
   readOrInitKeyring,
   revokeKeyInKeyring,
@@ -42,9 +48,13 @@ Commands:
   license issue         --private-key <pem> --key-id <id> --product <id> --installation <id> (--expires <iso> | --days <n>) [--out <file>]
   license inspect       --license <file>
 
-  token issue           --request <TFREQ1...> --private-key <pem> --key-id <id> (--expires <iso> | --days <n>) [--product <id>]
+  token issue           --request <TFREQ1...> --private-key <pem> --key-id <id> (--expires <iso> | --days <n>) [--product <id>] [--asset-keys-file <json>] [--asset-key <id=b64u>]
   token reset-password  --request <TFREQ1...> --private-key <pem> --key-id <id> [--ttl-minutes <n>]
-  token rotate-key      --request <TFREQ1...> --private-key <pem> --key-id <id> --keyring <file> [--ttl-days <n>]`);
+  token rotate-key      --request <TFREQ1...> --private-key <pem> --key-id <id> --keyring <file> [--ttl-days <n>]
+
+  assets init-key       --product <id> [--key-id <ak-1>] [--keys-file <vendor-data/asset-keys.json>]
+  assets rotate-key     --product <id> [--key-id <ak-2>] [--keys-file <vendor-data/asset-keys.json>]
+  assets encrypt        --in <file-or-dir> --product <id> [--out <path>] [--key-id <id>] [--keys-file <vendor-data/asset-keys.json>]`);
 }
 
 export async function runIssuerCli(
@@ -192,6 +202,8 @@ export async function runIssuerCli(
           expires: { type: "string" },
           days: { type: "string", default: "90" },
           product: { type: "string" },
+          "asset-keys-file": { type: "string" },
+          "asset-key": { type: "string" },
         },
       });
       if (!values.request || !values["private-key"] || !values["key-id"]) {
@@ -202,11 +214,36 @@ export async function runIssuerCli(
         values.expires ??
         new Date(Date.now() + Number(values.days) * 86400 * 1000).toISOString();
       const privPem = await readFile(path.resolve(values["private-key"]), "utf8");
+
+      let assetKeys: Record<string, string> | undefined;
+      if (values["asset-key"]) {
+        const eqIdx = values["asset-key"].indexOf("=");
+        if (eqIdx <= 0) {
+          io.stderr("Error: --asset-key must be formatted as <assetKeyId>=<base64urlKey>.");
+          return 1;
+        }
+        assetKeys = {
+          [values["asset-key"].slice(0, eqIdx).trim()]: values["asset-key"]
+            .slice(eqIdx + 1)
+            .trim(),
+        };
+      } else if (values["asset-keys-file"]) {
+        const reqPreview = (await import("./token-issuer.js")).parseClientRequestCode(
+          values.request,
+        );
+        const targetProd = values.product?.trim() || reqPreview.productId;
+        assetKeys = await getProductAssetKeysMap(
+          targetProd,
+          values["asset-keys-file"],
+        );
+      }
+
       const { token } = issueActivationToken(values.request, {
         keyId: values["key-id"],
         privateKeyPem: privPem,
         expiresAt,
         ...(values.product !== undefined ? { productId: values.product } : {}),
+        ...(assetKeys !== undefined ? { assetKeys } : {}),
       });
       io.stdout(token);
       return 0;
@@ -267,6 +304,80 @@ export async function runIssuerCli(
         ttlDays: Number(values["ttl-days"]),
       });
       io.stdout(token);
+      return 0;
+    }
+
+    if (topic === "assets init-key") {
+      const { values } = parseArgs({
+        args: rest,
+        options: {
+          product: { type: "string" },
+          "key-id": { type: "string" },
+          "keys-file": { type: "string", default: "./vendor-data/asset-keys.json" },
+        },
+      });
+      if (!values.product) {
+        io.stderr("Error: --product <id> is required.");
+        return 1;
+      }
+      const res = await ensureProductAssetKey(
+        values.product,
+        values["keys-file"],
+        values["key-id"],
+      );
+      io.stdout(JSON.stringify(res, null, 2));
+      return 0;
+    }
+
+    if (topic === "assets rotate-key") {
+      const { values } = parseArgs({
+        args: rest,
+        options: {
+          product: { type: "string" },
+          "key-id": { type: "string" },
+          "keys-file": { type: "string", default: "./vendor-data/asset-keys.json" },
+        },
+      });
+      if (!values.product) {
+        io.stderr("Error: --product <id> is required.");
+        return 1;
+      }
+      const res = await rotateProductAssetKey(
+        values.product,
+        values["keys-file"],
+        values["key-id"],
+      );
+      io.stdout(JSON.stringify(res, null, 2));
+      return 0;
+    }
+
+    if (topic === "assets encrypt") {
+      const { values } = parseArgs({
+        args: rest,
+        options: {
+          in: { type: "string" },
+          out: { type: "string" },
+          product: { type: "string" },
+          "key-id": { type: "string" },
+          "keys-file": { type: "string", default: "./vendor-data/asset-keys.json" },
+          "delete-source": { type: "boolean", default: false },
+          "skip-code": { type: "boolean", default: false },
+        },
+      });
+      if (!values.in || !values.product) {
+        io.stderr("Error: --in <file-or-dir> and --product <id> are required.");
+        return 1;
+      }
+      const res = await encryptAssetsWithStore({
+        inputPath: values.in,
+        ...(values.out !== undefined ? { outputPath: values.out } : {}),
+        productId: values.product,
+        storePath: values["keys-file"],
+        ...(values["key-id"] !== undefined ? { keyId: values["key-id"] } : {}),
+        deleteSource: values["delete-source"] === true,
+        skipSourceCode: values["skip-code"] === true,
+      });
+      io.stdout(JSON.stringify(res, null, 2));
       return 0;
     }
 

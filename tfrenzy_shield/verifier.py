@@ -51,6 +51,7 @@ class VerificationResult:
     checked_at: str
     license: Optional[Dict[str, Any]] = None
     details: Dict[str, Any] = field(default_factory=dict)
+    asset_keys: Optional[Dict[str, str]] = None
 
 
 def _decode_base64url_strict(value: str) -> Optional[bytes]:
@@ -344,6 +345,37 @@ def verify_activation_token(
                 checked_at=checked_at,
             )
 
+    asset_keys: Optional[Dict[str, str]] = None
+    raw_asset_keys = payload.get("assetKeys")
+    if raw_asset_keys is not None:
+        if not isinstance(raw_asset_keys, dict):
+            return VerificationResult(
+                valid=False,
+                code="MALFORMED_PAYLOAD",
+                message="Field 'assetKeys' must be an object mapping keyId -> base64url key.",
+                checked_at=checked_at,
+            )
+        parsed_asset_keys: Dict[str, str] = {}
+        for ak_id, ak_val in raw_asset_keys.items():
+            if not isinstance(ak_id, str) or not ak_id.strip() or not isinstance(ak_val, str):
+                return VerificationResult(
+                    valid=False,
+                    code="MALFORMED_PAYLOAD",
+                    message="Each assetKeys entry must map non-empty string keyId to base64url key.",
+                    checked_at=checked_at,
+                )
+            ak_raw = _decode_base64url_strict(ak_val.strip())
+            if ak_raw is None or len(ak_raw) != 32:
+                return VerificationResult(
+                    valid=False,
+                    code="MALFORMED_PAYLOAD",
+                    message=f"Asset key '{ak_id}' must decode to 32 bytes.",
+                    checked_at=checked_at,
+                )
+            parsed_asset_keys[ak_id.strip()] = ak_val.strip()
+        if parsed_asset_keys:
+            asset_keys = parsed_asset_keys
+
     normalized = {
         "schemaVersion": SUPPORTED_SCHEMA_VERSION,
         "keyId": payload["keyId"],
@@ -352,7 +384,7 @@ def verify_activation_token(
         "issuedAt": payload["issuedAt"],
         "expiresAt": payload["expiresAt"],
     }
-    return _validate_common_business_rules(
+    res = _validate_common_business_rules(
         normalized,
         expected_product_id=expected_product_id,
         expected_installation_id=expected_installation_id,
@@ -364,6 +396,17 @@ def verify_activation_token(
         clock_state_path=clock_state_path,
         clock_rollback_tolerance_seconds=clock_rollback_tolerance_seconds,
     )
+    if res.valid and asset_keys:
+        return VerificationResult(
+            valid=res.valid,
+            code=res.code,
+            message=res.message,
+            checked_at=res.checked_at,
+            license=res.license,
+            details=res.details,
+            asset_keys=asset_keys,
+        )
+    return res
 
 
 def activate_with_token(

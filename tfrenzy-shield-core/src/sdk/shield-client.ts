@@ -3,6 +3,11 @@ import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  decryptAssetBuffer,
+  decryptAssetFileToBuffer,
+  type EncryptedAssetHeader,
+} from "../assets/asset-cipher.js";
+import {
   encodeRequestCode,
   verifyAndDecryptResponseToken,
 } from "../crypto/token-codec.js";
@@ -518,6 +523,46 @@ export class ShieldClient {
       throw new ShieldError(result.code, result.message, result.details);
     }
     return result;
+  }
+
+  /**
+   * Verifies license and decrypts an encrypted .tfenc asset file in memory using TFLIC2 assetKeys.
+   */
+  public async decryptAssetFile(
+    encPath: string,
+    options: VerifyCallOptions = {},
+  ): Promise<{ header: EncryptedAssetHeader; plaintext: Buffer }> {
+    const lic = await this.requireLicense(options);
+    if (!lic.assetKeys || Object.keys(lic.assetKeys).length === 0) {
+      throw new ShieldError(
+        "UNKNOWN_KEY_ID",
+        "Active license does not include asset decryption keys.",
+      );
+    }
+    return decryptAssetFileToBuffer(encPath, {
+      assetKeys: lic.assetKeys,
+      expectedProductId: this.productId,
+    });
+  }
+
+  /**
+   * Verifies license and decrypts an in-memory TFENC1 buffer using TFLIC2 assetKeys.
+   */
+  public async decryptAsset(
+    encryptedBuffer: Buffer,
+    options: VerifyCallOptions = {},
+  ): Promise<{ header: EncryptedAssetHeader; plaintext: Buffer }> {
+    const lic = await this.requireLicense(options);
+    if (!lic.assetKeys || Object.keys(lic.assetKeys).length === 0) {
+      throw new ShieldError(
+        "UNKNOWN_KEY_ID",
+        "Active license does not include asset decryption keys.",
+      );
+    }
+    return decryptAssetBuffer(encryptedBuffer, {
+      assetKeys: lic.assetKeys,
+      expectedProductId: this.productId,
+    });
   }
 
   private async resolveKeyring(): Promise<

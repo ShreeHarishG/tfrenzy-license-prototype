@@ -1,11 +1,23 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createPublicKey, randomUUID, verify } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import canonicalize from "canonicalize";
+import {
+  copyPythonSdkToFolder,
+  ensureProductAssetKey,
+  encryptAssetsWithStore,
+  getProductAssetKeysMap,
+  listAssetKeySummaries,
+  rotateProductAssetKey,
+} from "./asset-keys.js";
+
+const execFileAsync = promisify(execFile);
 import {
   computeSpkiFingerprint,
   generateKeyForId,
@@ -30,6 +42,7 @@ export interface VendorAppPaths {
   dataDir: string;
   keysDir: string;
   keyringPath: string;
+  assetKeysPath: string;
   issuedDir: string;
   registryPath: string;
 }
@@ -45,6 +58,7 @@ export interface IssuedRegistryEntry {
   expiresAt: string;
   filePath?: string;
   token?: string;
+  includedAssetKeyIds?: string[];
 }
 
 export function getVendorAppPaths(
@@ -55,6 +69,7 @@ export function getVendorAppPaths(
     dataDir: resolved,
     keysDir: path.join(resolved, "keys"),
     keyringPath: path.join(resolved, "keys", "keyring.json"),
+    assetKeysPath: path.join(resolved, "asset-keys.json"),
     issuedDir: path.join(resolved, "issued"),
     registryPath: path.join(resolved, "issued-registry.json"),
   };
@@ -136,11 +151,13 @@ async function getVendorState(paths: VendorAppPaths) {
   });
 
   const issuedLicenses = await readRegistry(paths);
+  const assetProducts = await listAssetKeySummaries(paths.assetKeysPath);
 
   return {
     dataDir: paths.dataDir,
     keyringPath: paths.keyringPath,
     keys,
+    assetProducts,
     issuedLicenses,
   };
 }
@@ -253,15 +270,141 @@ function verifyLicenseWithKeyring(
   };
 }
 
-function getDefaultSdkKeyringTargets(): string[] {
+function getRepoRoot(): string {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const repoRoot = existsSync(path.resolve(here, "../../tfrenzy_shield"))
+  return existsSync(path.resolve(here, "../../tfrenzy_shield"))
     ? path.resolve(here, "../..")
     : path.resolve(here, "../../..");
+}
+
+function getDefaultSdkKeyringTargets(): string[] {
+  const repoRoot = getRepoRoot();
   return [
     path.join(repoRoot, "tfrenzy_shield", "keyring.json"),
     path.join(repoRoot, "tfrenzy-shield-core", "keyring.json"),
   ];
+}
+
+function getDefaultPythonSdkSourceDir(): string {
+  return path.join(getRepoRoot(), "tfrenzy_shield");
+}
+
+async function pickNativePath(mode: "folder" | "file"): Promise<string | null> {
+  if (process.platform === "win32") {
+    const baseLines = [
+      "$ErrorActionPreference = 'Stop'",
+      "Add-Type -AssemblyName System.Windows.Forms",
+      "Add-Type -AssemblyName System.Drawing",
+      "[System.Windows.Forms.Application]::EnableVisualStyles()",
+      "$owner = New-Object System.Windows.Forms.Form",
+      "$owner.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None",
+      "$owner.Size = New-Object System.Drawing.Size(1, 1)",
+      "$owner.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen",
+      "$owner.TopMost = $true",
+      "$owner.ShowInTaskbar = $false",
+      "$owner.Show()",
+      "$owner.Activate()",
+    ];
+    const dlgLines =
+      mode === "folder"
+        ? [
+            "$dlg = New-Object System.Windows.Forms.FolderBrowserDialog",
+            "$dlg.Description = 'Select your client project, models, or assets folder'",
+            "$dlg.ShowNewFolderButton = $true",
+            "if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dlg.SelectedPath) }",
+          ]
+        : [
+            "$dlg = New-Object System.Windows.Forms.OpenFileDialog",
+            "$dlg.Title = 'Select a model (.pt / .safetensors / .pkl), image, or raw file'",
+            "$dlg.Filter = 'All Files (*.*)|*.*|Models (*.pt;*.pth;*.safetensors;*.pkl)|*.pt;*.pth;*.safetensors;*.pkl'",
+            "if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dlg.FileName) }",
+          ];
+    const psScript = [...baseLines, ...dlgLines, "$owner.Dispose()"].join("; ");
+
+    const encoded = Buffer.from(psScript, "utf16le").toString("base64");
+    const { stdout } = await execFileAsync(
+      "powershell.exe",
+      ["-NoProfile", "-STA", "-EncodedCommand", encoded],
+      { windowsHide: true, timeout: 120_000 },
+    );
+    const picked = stdout.trim();
+    return picked.length > 0 ? picked : null;
+  }
+
+  if (process.platform === "darwin") {
+    const script =
+      mode === "folder"
+        ? 'POSIX path of (choose folder with prompt "Select folder")'
+        : 'POSIX path of (choose file with prompt "Select file")';
+    const { stdout } = await execFileAsync("osascript", ["-e", script]);
+    return stdout.trim() || null;
+  }
+
+  const args =
+    mode === "folder"
+      ? ["--file-selection", "--directory"]
+      : ["--file-selection"];
+  const { stdout } = await execFileAsync("zenity", args);
+  return stdout.trim() || null;
+}
+
+async function listLocalDirectory(dirInput?: string): Promise<{
+  currentPath: string;
+  parentPath: string | null;
+  drives: string[];
+  entries: Array<{ name: string; fullPath: string; isDirectory: boolean }>;
+}> {
+  const drives: string[] = [];
+  if (process.platform === "win32") {
+    for (let code = 65; code <= 90; code++) {
+      const drv = `${String.fromCharCode(code)}:\\`;
+      if (existsSync(drv)) {
+        drives.push(drv);
+      }
+    }
+  } else {
+    drives.push("/");
+  }
+
+  const target =
+    dirInput && dirInput.trim()
+      ? path.resolve(dirInput.trim())
+      : os.homedir();
+  const dirents = await readdir(target, { withFileTypes: true });
+  const entries = dirents
+    .filter((d) => !d.name.startsWith("$") && d.name !== "System Volume Information")
+    .map((d) => ({
+      name: d.name,
+      fullPath: path.join(target, d.name),
+      isDirectory: d.isDirectory(),
+    }))
+    .sort((a, b) => {
+      if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+
+  const parent = path.dirname(target);
+  return {
+    currentPath: target,
+    parentPath: parent !== target ? parent : null,
+    drives,
+    entries,
+  };
+}
+
+async function openNativeFolder(targetPath: string): Promise<void> {
+  const resolved = path.resolve(targetPath);
+  if (process.platform === "win32") {
+    const child = spawn("explorer.exe", [resolved], {
+      detached: true,
+      stdio: "ignore",
+    });
+    child.unref();
+    return;
+  }
+  const cmd = process.platform === "darwin" ? "open" : "xdg-open";
+  const child = spawn(cmd, [resolved], { detached: true, stdio: "ignore" });
+  child.unref();
 }
 
 async function syncKeyringToTargets(
@@ -284,10 +427,18 @@ async function syncKeyringToTargets(
 
 export function createVendorDesktopServer(
   paths: VendorAppPaths = getVendorAppPaths(),
-  options: { sdkKeyringTargets?: string[] } = {},
+  options: {
+    sdkKeyringTargets?: string[];
+    pythonSdkSourceDir?: string;
+    pickPathFn?: (mode: "folder" | "file") => Promise<string | null>;
+    openFolderFn?: (targetPath: string) => Promise<void>;
+  } = {},
 ) {
   const htmlPath = resolveHtmlPath();
   const sdkTargets = options.sdkKeyringTargets ?? getDefaultSdkKeyringTargets();
+  const pythonSdkDir = options.pythonSdkSourceDir ?? getDefaultPythonSdkSourceDir();
+  const pickPath = options.pickPathFn ?? pickNativePath;
+  const openFolder = options.openFolderFn ?? openNativeFolder;
 
   return http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -360,7 +511,121 @@ export function createVendorDesktopServer(
         const requestCode =
           typeof body.requestCode === "string" ? body.requestCode : "";
         const decoded = parseClientRequestCode(requestCode);
-        sendJson(res, 200, { ok: true, request: decoded });
+        const assetMap = await getProductAssetKeysMap(
+          decoded.productId,
+          paths.assetKeysPath,
+        );
+        sendJson(res, 200, {
+          ok: true,
+          request: decoded,
+          assetKeyIds: assetMap ? Object.keys(assetMap) : [],
+        });
+        return;
+      }
+
+      if (method === "POST" && urlPath === "/api/assets/init-key") {
+        const body = await readJsonBody(req);
+        const productId = typeof body.productId === "string" ? body.productId.trim() : "";
+        const keyId = typeof body.keyId === "string" && body.keyId.trim() ? body.keyId.trim() : undefined;
+        if (!productId) {
+          sendJson(res, 400, { ok: false, error: "productId is required." });
+          return;
+        }
+        const created = await ensureProductAssetKey(productId, paths.assetKeysPath, keyId);
+        sendJson(res, 200, {
+          ok: true,
+          ...created,
+          state: await getVendorState(paths),
+        });
+        return;
+      }
+
+      if (method === "POST" && urlPath === "/api/assets/rotate-key") {
+        const body = await readJsonBody(req);
+        const productId = typeof body.productId === "string" ? body.productId.trim() : "";
+        const keyId = typeof body.keyId === "string" && body.keyId.trim() ? body.keyId.trim() : undefined;
+        if (!productId) {
+          sendJson(res, 400, { ok: false, error: "productId is required." });
+          return;
+        }
+        const rotated = await rotateProductAssetKey(productId, paths.assetKeysPath, keyId);
+        sendJson(res, 200, {
+          ok: true,
+          ...rotated,
+          state: await getVendorState(paths),
+        });
+        return;
+      }
+
+      if (method === "POST" && urlPath === "/api/system/pick-path") {
+        const body = await readJsonBody(req);
+        const mode = body.mode === "file" ? "file" : "folder";
+        const picked = await pickPath(mode);
+        sendJson(res, 200, {
+          ok: true,
+          canceled: picked === null,
+          path: picked,
+        });
+        return;
+      }
+
+      if (method === "POST" && urlPath === "/api/system/list-dir") {
+        const body = await readJsonBody(req);
+        const dirPath = typeof body.path === "string" ? body.path : undefined;
+        const listed = await listLocalDirectory(dirPath);
+        sendJson(res, 200, { ok: true, ...listed });
+        return;
+      }
+
+      if (method === "POST" && urlPath === "/api/system/open-folder") {
+        const body = await readJsonBody(req);
+        const targetPath =
+          typeof body.targetPath === "string" ? body.targetPath.trim() : "";
+        if (!targetPath) {
+          sendJson(res, 400, { ok: false, error: "targetPath is required." });
+          return;
+        }
+        await openFolder(targetPath);
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      if (method === "POST" && urlPath === "/api/assets/encrypt") {
+        const body = await readJsonBody(req);
+        const productId = typeof body.productId === "string" ? body.productId.trim() : "";
+        const inputPath = typeof body.inputPath === "string" ? body.inputPath.trim() : "";
+        const outputPath = typeof body.outputPath === "string" && body.outputPath.trim() ? body.outputPath.trim() : undefined;
+        const keyId = typeof body.keyId === "string" && body.keyId.trim() ? body.keyId.trim() : undefined;
+        const deleteSource = body.deleteSource === true;
+        const skipSourceCode = body.skipSourceCode !== false;
+        const copyShieldSdk = body.copyShieldSdk === true;
+        if (!productId || !inputPath) {
+          sendJson(res, 400, { ok: false, error: "productId and inputPath are required." });
+          return;
+        }
+        const result = await encryptAssetsWithStore({
+          productId,
+          inputPath,
+          storePath: paths.assetKeysPath,
+          deleteSource,
+          skipSourceCode,
+          ...(outputPath !== undefined ? { outputPath } : {}),
+          ...(keyId !== undefined ? { keyId } : {}),
+        });
+        let sdkCopy: { targetSdkDir: string; copiedFiles: string[] } | undefined;
+        if (copyShieldSdk && existsSync(pythonSdkDir)) {
+          sdkCopy = await copyPythonSdkToFolder({
+            sourceSdkDir: pythonSdkDir,
+            targetFolder: result.targetFolder,
+            keyringPath: paths.keyringPath,
+          });
+        }
+        sendJson(res, 200, {
+          ok: true,
+          result,
+          ...(sdkCopy ? { sdkCopy } : {}),
+          state: await getVendorState(paths),
+        });
         return;
       }
 
@@ -482,15 +747,23 @@ export function createVendorDesktopServer(
           typeof body.productId === "string" && body.productId.trim()
             ? body.productId.trim()
             : undefined;
+        const includeAssetKeys = body.includeAssetKeys !== false;
+        const decodedPreview = parseClientRequestCode(requestCode);
+        const targetProductId = productOverride ?? decodedPreview.productId;
+        const assetKeys = includeAssetKeys
+          ? await getProductAssetKeysMap(targetProductId, paths.assetKeysPath)
+          : undefined;
 
         const { token, request } = issueActivationToken(requestCode, {
           keyId,
           privateKeyPem: privPem,
           expiresAt,
           ...(productOverride !== undefined ? { productId: productOverride } : {}),
+          ...(assetKeys !== undefined ? { assetKeys } : {}),
           issuedAt: nowIso,
         });
 
+        const includedAssetKeyIds = assetKeys ? Object.keys(assetKeys) : [];
         const entry: IssuedRegistryEntry = {
           id,
           mode: "TFLIC2",
@@ -501,12 +774,14 @@ export function createVendorDesktopServer(
           issuedAt: nowIso,
           expiresAt,
           token,
+          ...(includedAssetKeyIds.length > 0 ? { includedAssetKeyIds } : {}),
         };
         await appendRegistry(paths, entry);
 
         sendJson(res, 200, {
           ok: true,
           token,
+          includedAssetKeyIds,
           entry,
           state: await getVendorState(paths),
         });

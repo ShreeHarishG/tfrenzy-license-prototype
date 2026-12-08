@@ -110,6 +110,9 @@ export const ActivationTokenPayloadSchema = z
     challengeNonce: z.string().trim().min(1).optional(),
     issuedAt: IsoTimestampSchema,
     expiresAt: IsoTimestampSchema,
+    assetKeys: z
+      .record(z.string().trim().min(1).max(64), z.string().trim().min(1))
+      .optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -119,6 +122,18 @@ export const ActivationTokenPayloadSchema = z
         path: ["expiresAt"],
         message: "expiresAt must be strictly later than issuedAt",
       });
+    }
+    if (data.assetKeys) {
+      for (const [akId, akVal] of Object.entries(data.assetKeys)) {
+        const raw = Buffer.from(akVal, "base64url");
+        if (raw.toString("base64url") !== akVal || raw.byteLength !== 32) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["assetKeys", akId],
+            message: "Each assetKey must be a 32-byte base64url secret",
+          });
+        }
+      }
     }
   });
 

@@ -74,6 +74,7 @@ export interface LicenseVerificationSuccess {
   message: string;
   license: LicensePayload;
   checkedAt: string;
+  assetKeys?: Record<string, string>;
 }
 
 export interface LicenseVerificationFailure {
@@ -245,13 +246,20 @@ export async function verifyActivationToken(
     expiresAt: parsed.data.expiresAt,
   };
 
-  return validateCommonBusinessRules(
+  const res = await validateCommonBusinessRules(
     normalizedPayload,
     options,
     now,
     checkedAt,
     clockSkewMs,
   );
+  if (res.valid && parsed.data.assetKeys && Object.keys(parsed.data.assetKeys).length > 0) {
+    return {
+      ...res,
+      assetKeys: parsed.data.assetKeys,
+    };
+  }
+  return res;
 }
 
 /**

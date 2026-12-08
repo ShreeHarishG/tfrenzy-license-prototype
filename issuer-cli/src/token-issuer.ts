@@ -149,11 +149,16 @@ export function issueActivationToken(
     expiresAt: string;
     productId?: string;
     issuedAt?: string;
+    assetKeys?: Record<string, string>;
   },
 ): { token: string; request: ClientRequestCode } {
   const req = parseClientRequestCode(requestCode);
   const issuedAt = options.issuedAt ?? new Date().toISOString();
   const productId = options.productId?.trim() || req.productId;
+  const assetKeys =
+    options.assetKeys && Object.keys(options.assetKeys).length > 0
+      ? options.assetKeys
+      : undefined;
 
   const token = encryptAndSignToken({
     type: "TFLIC2",
@@ -169,6 +174,7 @@ export function issueActivationToken(
       challengeNonce: req.challengeNonce,
       issuedAt,
       expiresAt: options.expiresAt,
+      ...(assetKeys ? { assetKeys } : {}),
     },
   });
 

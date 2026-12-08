@@ -1,10 +1,17 @@
-"""CLI for tfrenzy_shield Python verifier (v0.22)."""
+"""CLI for tfrenzy_shield Python verifier & asset runtime (v0.23)."""
 
 import argparse
 import json
 import sys
+from pathlib import Path
 from typing import List, Optional
 
+from .asset_cipher import (
+    TFENC_SUFFIX,
+    convert_pt_to_safetensors,
+    encrypt_asset_file,
+    read_encrypted_header,
+)
 from .device import get_or_create_installation_id
 from .verifier import (
     activate_with_token,
@@ -49,6 +56,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     ver_cmd.add_argument("--product", required=True)
     ver_cmd.add_argument("--installation")
     ver_cmd.add_argument("--data-dir")
+
+    enc_cmd = sub.add_parser("encrypt-asset", help="Encrypt a .pt/.safetensors/image/raw file or folder into .tfenc")
+    enc_cmd.add_argument("--in", dest="input_path", required=True)
+    enc_cmd.add_argument("--out", dest="output_path")
+    enc_cmd.add_argument("--product", required=True)
+    enc_cmd.add_argument("--key-id", default="ak-1")
+    enc_cmd.add_argument("--asset-key", required=True, help="32-byte base64url asset master key (from Vendor Studio)")
+    enc_cmd.add_argument("--convert-safetensors", action="store_true", help="Convert .pt state_dicts to .safetensors before encrypting")
+    enc_cmd.add_argument("--delete-source", action="store_true", help="Remove unencrypted source file after encrypting")
+
+    ins_cmd = sub.add_parser("inspect-asset", help="Inspect TFENC1 metadata header of a .tfenc file")
+    ins_cmd.add_argument("path")
 
     args = parser.parse_args(argv)
 
@@ -103,12 +122,60 @@ def main(argv: Optional[List[str]] = None) -> int:
                     "message": res.message,
                     "checked_at": res.checked_at,
                     "license": res.license,
+                    "hasAssetKeys": bool(res.asset_keys),
+                    "assetKeyIds": sorted(res.asset_keys.keys()) if res.asset_keys else [],
                     "details": res.details,
                 },
                 indent=2,
             )
         )
         return 0 if res.valid else 1
+
+    if args.command == "encrypt-asset":
+        in_p = Path(args.input_path).resolve()
+        if not in_p.exists():
+            print(json.dumps({"ok": False, "error": f"Input not found: {in_p}"}))
+            return 1
+
+        files = [in_p] if in_p.is_file() else [p for p in in_p.rglob("*") if p.is_file() and not p.name.endswith(TFENC_SUFFIX)]
+        out_base = Path(args.output_path).resolve() if args.output_path else None
+        encrypted_list = []
+
+        for src in files:
+            work_src = src
+            cleanup_temp_st = False
+            if args.convert_safetensors and src.suffix.lower() in {".pt", ".pth", ".bin", ".ckpt"}:
+                st_path = convert_pt_to_safetensors(src)
+                work_src = st_path
+                cleanup_temp_st = True
+
+            if out_base and in_p.is_file():
+                dst = out_base if out_base.name.endswith(TFENC_SUFFIX) else Path(str(out_base) + TFENC_SUFFIX)
+            elif out_base:
+                rel = work_src.relative_to(in_p) if work_src.is_relative_to(in_p) else Path(work_src.name)
+                dst = out_base / Path(str(rel) + TFENC_SUFFIX)
+            else:
+                dst = Path(str(work_src) + TFENC_SUFFIX)
+
+            header = encrypt_asset_file(
+                work_src,
+                dst,
+                product_id=args.product,
+                key_id=args.key_id,
+                master_key_b64=args.asset_key,
+            )
+            encrypted_list.append({"input": str(src), "output": str(dst), "assetType": header["assetType"]})
+            if cleanup_temp_st and work_src != src and work_src.exists():
+                work_src.unlink()
+            if args.delete_source and src.exists():
+                src.unlink()
+
+        print(json.dumps({"ok": True, "count": len(encrypted_list), "files": encrypted_list}, indent=2))
+        return 0
+
+    if args.command == "inspect-asset":
+        print(json.dumps(read_encrypted_header(args.path), indent=2))
+        return 0
 
     return 1
 
