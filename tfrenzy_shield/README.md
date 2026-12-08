@@ -101,7 +101,18 @@ char_lm = shield.load_pickle("models/lm/char_lm.pkl.tfenc")
 st.image(shield.decrypt_bytes("assets/banner.png.tfenc"))
 ```
 
-### Headless Python / FastAPI / Flask
+### Normal Python App (OpenCV / YOLO / Desktop / Script) — Zero-CLI Activation UI
+
+```python
+from tfrenzy_shield import ShieldRuntime
+
+# Opens a lightweight Client Activation & Password window ONLY if unactivated (or password required);
+# once activated, closes the temporary window cleanly and launches your app immediately!
+shield = ShieldRuntime.for_app(product_id="tfrenzy-ocr", require_password=False)
+model = shield.load_yolo_model("models/last.pt.tfenc")
+```
+
+### Headless Server / FastAPI / Worker (No UI)
 
 ```python
 from tfrenzy_shield import ShieldRuntime
@@ -116,6 +127,8 @@ state_dict = shield.load_state_dict("models/line_crnn_best.pt")
 ## 5. CLI Commands
 
 ```powershell
+python -m tfrenzy_shield ui --product tfrenzy-ocr                    # open Client Activation & Password UI window
+python -m tfrenzy_shield run --ui --product tfrenzy-ocr app.py.tfenc  # auto-activate via UI then run encrypted script
 python -m tfrenzy_shield request-code --product tfrenzy-ocr --action activate
 python -m tfrenzy_shield activate --token <TFLIC2_TOKEN> --product tfrenzy-ocr
 python -m tfrenzy_shield verify --product tfrenzy-ocr

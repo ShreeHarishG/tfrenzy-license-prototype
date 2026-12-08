@@ -1,13 +1,25 @@
-# TFrenzy Software Licensing SDK — v0.22 (Hikvision-Style Token Activation, Recovery & Offline SDK)
+# TFrenzy Shield — Offline Licensing, Model Encryption & Runtime Protection (`v0.25`)
 
-TFrenzy Shield **v0.22** builds on v0.2 (Ed25519 + RFC 8785 JCS + `keyId` rotation + clock-rollback detection) by adding a **Hikvision-style encrypted challenge/response token flow** and **Client Activation & Recovery UIs** so no `.json` license files need to be emailed back and forth:
+**TFrenzy Shield** provides hardware-bound offline licensing, chunked **AES-256-GCM** encryption for `.pt` / `.safetensors` / `.pkl` / images / raw files / `.py` scripts, zero-disk in-memory PyTorch & YOLO loading, OS production folder lockdown, and a zero-secret server-side inference gateway.
 
-- **v0.22 Features:**
-  - **Compact Encrypted + Signed Tokens (Zero File Transfer):** Client UI generates a copyable Request Code (`TFREQ1...` carrying its X25519 public key + one-time `challengeNonce`). Vendor Studio replies with a single encrypted & Ed25519-signed token (`TFLIC2...` for license activation, `TFRST2...` for single-use password reset, `TFKEY2...` for key rotation/revocation).
-  - **Client Self-Service UIs:** Drop-in `require_licensed_streamlit_ui(...)` for Python/Streamlit apps and `--ui` Client Activation Window for Node.js (`protected-demo-app`).
-  - **Lightweight Client Footprint:** Zero new npm or pip dependencies added.
-  - **Backward Compatible:** Classic v2.0 `license.json` files continue to work alongside `TFLIC2...` tokens.
-- **Out of Scope (Phase 3):** Cloud activation server, online seat enforcement, and remote telemetry.
+---
+
+## Core Capabilities
+
+- **Hikvision-Style Offline Activation & Recovery (`v0.22`):**
+  - Client generates a copyable Request Code (`TFREQ1...` carrying its X25519 public key + single-use `challengeNonce`).
+  - Vendor Studio replies with an encrypted & Ed25519-signed token (`TFLIC2...` activation, `TFRST2...` password reset, `TFKEY2...` key rotation) using ephemeral X25519 ECDH + HKDF-SHA256 + AES-256-GCM and RFC 8785 JCS.
+- **Encrypted Models, Images, Raw Files & Python Scripts (`v0.23`):**
+  - **Chunked `AES-256-GCM` (`TFENC1`):** Encrypts assets in 4 MiB authenticated chunks with per-file HKDF keys and chunk sequence binding (blocks truncation, tampering, and chunk reordering).
+  - **Key Delivery Sealed Inside `TFLIC2`:** Product asset decryption keys never live in the app folder; Vendor Studio seals them inside each device's encrypted `TFLIC2` token.
+  - **Zero-Disk In-Memory Loading (`ShieldRuntime`):** Decrypts `.pt.tfenc`, `.safetensors.tfenc`, `.pkl.tfenc`, images, raw bytes, and Hugging Face / Ultralytics YOLO models strictly in RAM (`load_yolo_model`, `load_torch_model`, `load_hf_model`, `load_state_dict`, `load_pickle`, `decrypt_bytes`) and wipes temporary buffers after load.
+- **Hardware Binding, Encrypted `.py` & Folder Lockdown (`v0.24`):**
+  - **DPAPI + Hardware-Bound Device Identity:** `installationId` and `device-key.json` are bound to hardware signals and sealed via **Windows DPAPI (`win-dpapi-hw`)** or **HW AES-256-GCM (`hw-aes-gcm`)**, blocking disk/AppData cloning across PCs.
+  - **Encrypted `.py.tfenc` Execution:** Encrypt Python app code and run strictly in memory (`run_encrypted_script`, `import_encrypted_module`, `python -m tfrenzy_shield run ...`) with automatic `.py.tfenc` import hook support.
+  - **Production Folder Lockdown & Native Build Helpers:** `lock-folder` generates/applies Windows NTFS ACLs (`icacls`) and Linux `chmod 0700` + `systemd` configs; `build-native` compiles `tfrenzy_shield` into `.pyd`/`.so` extensions when Cython + C compiler are present.
+- **Runtime Memory Guards & Zero-Secret Server Inference (`v0.25`):**
+  - **RAM Page Pinning & Anti-Debug:** Best-effort `VirtualLock`/`mlock` keeps secret buffers off swap/pagefile; `ShieldRuntime.for_production(...)` blocks attached debuggers/tracers; `ephemeral_torch_model` / `ephemeral_yolo_model` flush RAM/VRAM right after inference.
+  - **Zero-Secret Inference Server (`serve-yolo` + `RemoteInferenceClient`):** Keep `.pt.tfenc` weights strictly on your protected server and call inference over HTTP(S) from thin clients with zero local model weights.
 
 ---
 
@@ -15,93 +27,51 @@ TFrenzy Shield **v0.22** builds on v0.2 (Ed25519 + RFC 8785 JCS + `keyId` rotati
 
 ```text
 tfrenzy-license-prototype/
-├── tfrenzy-shield-core/      # @tfrenzy/shield-core — Client Verifier SDK ONLY (zero private-key code)
+├── Launch-Vendor-App.cmd           # Double-click Windows launcher for Vendor Studio
+├── tfrenzy-shield-core/            # @tfrenzy/shield-core — Node.js verifier & TFENC1 asset SDK
 │   ├── src/
-│   │   ├── crypto/           # canonicalize.ts (RFC 8785 JCS) & verification.ts (Ed25519 + keyring lookup)
-│   │   ├── device/           # device-identity.ts (local installationId persistence)
-│   │   ├── state/            # clock-state.ts (monotonic clock-rollback guard)
-│   │   ├── license/          # license-schema.ts (v2.0 Zod), license-validator.ts, license-errors.ts
-│   │   ├── sdk/              # shield-client.ts (ShieldClient API)
-│   │   └── index.ts
-│   └── tests/                # Vitest positive & negative security test suite (14 tests)
+│   │   ├── assets/asset-cipher.ts  # Chunked AES-256-GCM (TFENC1) encrypt/decrypt
+│   │   ├── crypto/                 # canonicalize.ts, verification.ts, token-codec.ts
+│   │   ├── device/                 # device-identity.ts, device-keys.ts
+│   │   ├── state/                  # clock-state.ts, challenge-state.ts, password-state.ts
+│   │   ├── license/                # license-schema.ts, license-validator.ts, license-errors.ts
+│   │   └── sdk/shield-client.ts    # ShieldClient SDK (verify + decryptAssetFile)
+│   └── tests/                      # 5 test files, 20 Vitest tests
 │
-├── issuer-cli/               # @tfrenzy/shield-issuer — Vendor-only CLI (private-key ops only)
+├── issuer-cli/                     # @tfrenzy/shield-issuer — Vendor Studio & CLI (private keys only)
 │   ├── src/
-│   │   ├── key-generation.ts # Ed25519 key pair generation + keyring.json management
-│   │   ├── signing.ts        # RFC 8785 JCS + Ed25519 detached signing
-│   │   ├── license-issuer.ts # Standardized v2.0 license.json builder
-│   │   └── cli.ts            # CLI commands: keys generate, keys revoke, license issue, license inspect
-│   └── tests/
+│   │   ├── key-generation.ts       # Ed25519 keygen, revocation & deletion + keyring.json
+│   │   ├── token-issuer.ts         # TFLIC2 / TFRST2 / TFKEY2 issuer (embeds assetKeys)
+│   │   ├── asset-keys.ts           # Per-product asset keys + folder/SDK packager
+│   │   ├── desktop-app.ts          # Local Vendor Studio HTTP server + native folder/file picker
+│   │   ├── desktop-ui.html         # Vendor Studio UI (Generate Token, Protect Assets, Keys, History)
+│   │   └── cli.ts                  # `shield-issuer` CLI
+│   └── tests/                      # 3 test files, 5 Vitest tests
 │
-├── protected-demo-app/       # Separate Node.js app outside SDK importing "@tfrenzy/shield-core"
-│   ├── src/index.ts          # Gates startup & feature execution
-│   └── tests/
+├── protected-demo-app/             # Standalone Node.js demo app consuming @tfrenzy/shield-core
+│   └── tests/                      # 1 test file, 1 Vitest test
 │
-├── tfrenzy_shield/           # Thin Python verifier package (cryptography + rfc8785)
-│   ├── verifier.py           # Keyring lookup, JCS verify, schema, clock-rollback, bindings, features
-│   ├── device.py             # Compatible installationId storage
-│   ├── clock_state.py        # Compatible clock-state.json monotonic guard
-│   ├── cli.py                # `python -m tfrenzy_shield verify ...`
-│   ├── requirements.txt      # cryptography>=41.0.0, rfc8785>=0.1.4
-│   └── tests/test_cross_language.py  # Node.js Issuer CLI -> Python verifier tests
+├── tfrenzy_shield/                 # Python verifier, zero-disk AI runtime & lockdown SDK
+│   ├── verifier.py                 # Ed25519 + X25519 + JCS + clock/nonce verification
+│   ├── asset_cipher.py             # TFENC1 chunked AES-256-GCM + SafeTensors converter
+│   ├── runtime.py                  # ShieldRuntime (PyTorch, YOLO, Hugging Face, pickle, .py.tfenc)
+│   ├── hardware.py                 # Hardware fingerprint + Windows DPAPI / HW AES-GCM key sealing
+│   ├── mem_guard.py                # VirtualLock/mlock pinning, buffer wipe & debugger detection
+│   ├── folder_lock.py              # Windows icacls / Linux systemd lockdown & Cython helper
+│   ├── inference_server.py         # SecureInferenceServer & RemoteInferenceClient
+│   ├── ui_streamlit.py             # Drop-in Streamlit activation & recovery UI
+│   ├── cli.py                      # `python -m tfrenzy_shield ...`
+│   ├── requirements.txt            # cryptography>=41.0.0, rfc8785>=0.1.4
+│   └── tests/                      # 4 test files, 14 cross-language/PyTorch/YOLO/security tests
 │
 └── README.md
 ```
 
 ---
 
-## 2. Standardized `license.json` Schema (`v2.0`)
+## 2. Setup & Build All Packages From Scratch
 
-```json
-{
-  "payload": {
-    "schemaVersion": "2.0",
-    "keyId": "tfrenzy-2026-11",
-    "productId": "tfrenzy-demo-app",
-    "installationId": "inst_4f1d2e3c-8a9b-4c12-9abc-1234567890ab",
-    "issuedAt": "2026-11-26T14:45:00.000Z",
-    "expiresAt": "2027-02-24T14:45:00.000Z"
-  },
-  "signature": "<base64url Ed25519 signature over RFC 8785 JCS UTF-8 bytes of payload>"
-}
-```
-
-Trusted `keyring.json` distributed with client apps (public keys only):
-
-```json
-{
-  "keys": {
-    "tfrenzy-2026-11": {
-      "publicKey": "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n",
-      "status": "active"
-    }
-  }
-}
-```
-
----
-
-## 3A. Vendor Desktop Application (v0.22 Hikvision-Style Token Studio)
-
-Double-click **`Launch-Vendor-App.cmd`** (or run `npm --prefix issuer-cli run ui`) to open **TFrenzy Vendor Studio**:
-
-1. **First-time setup:** Click **Create Key (`tfrenzy-2026-11`)** — public keys automatically sync into both `tfrenzy_shield/keyring.json` and `tfrenzy-shield-core/keyring.json` (zero private keys ever leave `issuer-cli/vendor-data/keys/`).
-2. **Per project:** Copy **only one folder** (`tfrenzy_shield/` for Python, or `@tfrenzy/shield-core` for Node.js) into your project — no separate `keyring.json` file needed!
-3. **Per customer:** Paste their `TFREQ1...` code -> click **Generate Encrypted Token** -> copy & send back `TFLIC2...`, `TFRST2...`, or `TFKEY2...`.
-
-### Client Activation UI (Node.js & Python/Streamlit)
-
-- **Python / Streamlit:** Call `require_licensed_streamlit_ui(product_id="tfrenzy-cv-app", require_password=True)` from `tfrenzy_shield`.
-- **Node.js Client UI (`protected-demo-app`):**
-  ```powershell
-  node protected-demo-app/dist/src/index.js --ui --product tfrenzy-cv-app
-  ```
-
----
-
-## 3B. Setup & Build All Packages From Scratch
-
-Run these commands from the repository root (`tfrenzy-license-prototype/`). Every block below is single-line and works directly in **Windows PowerShell**, **CMD**, and **Bash**:
+Run from the repository root (`tfrenzy-license-prototype/`):
 
 ```powershell
 npm --prefix tfrenzy-shield-core install
@@ -115,62 +85,29 @@ python -m pip install -r tfrenzy_shield/requirements.txt
 
 ---
 
-## 4. End-to-End Walkthrough (Copy-Paste Runnable in PowerShell)
+## 3. Quick Start: Vendor Studio (`Launch-Vendor-App.cmd`)
 
-Run all steps from the repository root (`tfrenzy-license-prototype/`):
+Double-click **`Launch-Vendor-App.cmd`** (or run `npm --prefix issuer-cli run ui`) to open **TFrenzy Vendor Studio**:
 
-### Step 1: Generate a Key Pair (`keyId: tfrenzy-2026-11`)
+1. **Create Signing Keys (`Keys & Revoke` tab):** Create an Ed25519 signing key (e.g. `tfrenzy-2026-11`). Public keys automatically sync to `tfrenzy_shield/keyring.json` and `tfrenzy-shield-core/keyring.json` (private keys never leave `issuer-cli/vendor-data/keys/`). You can also **Revoke** or **Delete** keys and **Clear/Delete** issued token history.
+2. **Encrypt & Package a Project Folder (`Protect Assets` tab):**
+   - Enter your `Product ID` (e.g. `tfrenzy-ocr`) and click **Create / Show Key**.
+   - Click **Browse Folder...** (or **Browse In-App**) to select your client app folder.
+   - Click **Encrypt & Prepare Selected Folder** — `.tfenc` files are written right inside that folder, and `tfrenzy_shield/` + synced `keyring.json` are copied in automatically.
+3. **Activate Any Client Device (`Generate Token` tab):**
+   - Client runs the app -> copies `TFREQ1...` -> you paste it into Vendor Studio -> click **Generate Encrypted Token** -> Vendor Studio automatically seals that product's `assetKeys` inside the encrypted `TFLIC2...` token.
 
-```powershell
-node issuer-cli/dist/src/cli.js keys generate --key-id tfrenzy-2026-11 --out-dir ./demo-artifacts/keys --force
-```
+---
 
-This creates:
-- `./demo-artifacts/keys/tfrenzy-2026-11.private.pem` *(keep secret on vendor side)*
-- `./demo-artifacts/keys/tfrenzy-2026-11.public.pem`
-- `./demo-artifacts/keys/keyring.json` *(safe to ship to clients)*
+## 4. Integrating Into Any Python / PyTorch / YOLO / Streamlit App
 
-### Step 2: Generate & Read the Client Installation ID
-
-```powershell
-node protected-demo-app/dist/src/index.js --show-id --data-dir ./demo-artifacts/client-data
-$INST_ID = (Get-Content ./demo-artifacts/client-data/installation-id -Raw).Trim()
-```
-
-*(If using Bash/macOS/Linux instead of PowerShell, replace the second line with `INST_ID=$(tr -d '\r\n' < ./demo-artifacts/client-data/installation-id)`.)*
-
-### Step 3: Issue a Signed `license.json`
-
-```powershell
-node issuer-cli/dist/src/cli.js license issue --private-key ./demo-artifacts/keys/tfrenzy-2026-11.private.pem --key-id tfrenzy-2026-11 --product tfrenzy-demo-app --installation $INST_ID --days 90 --out ./demo-artifacts/license.json
-```
-
-### Step 4A: Run the Separate Node.js Demo App
-
-```powershell
-node protected-demo-app/dist/src/index.js --keyring ./demo-artifacts/keys/keyring.json --license ./demo-artifacts/license.json --data-dir ./demo-artifacts/client-data
-```
-
-### Step 4B: Verify the Exact Same `license.json` with Python (`tfrenzy_shield`)
-
-```powershell
-python -m tfrenzy_shield verify --license ./demo-artifacts/license.json --keyring ./demo-artifacts/keys/keyring.json --product tfrenzy-demo-app --data-dir ./demo-artifacts/client-data
-```
-
-### Step 5: Test Key Rotation / Revocation
-
-Revoke `tfrenzy-2026-11` in `keyring.json`:
-
-```powershell
-node issuer-cli/dist/src/cli.js keys revoke --key-id tfrenzy-2026-11 --keyring ./demo-artifacts/keys/keyring.json
-```
-
-Re-run either verifier (both now reject with `REVOKED_KEY_ID`, exit `1`):
-
-```powershell
-node protected-demo-app/dist/src/index.js --keyring ./demo-artifacts/keys/keyring.json --license ./demo-artifacts/license.json --data-dir ./demo-artifacts/client-data
-python -m tfrenzy_shield verify --license ./demo-artifacts/license.json --keyring ./demo-artifacts/keys/keyring.json --product tfrenzy-demo-app --data-dir ./demo-artifacts/client-data
-```
+See [`tfrenzy_shield/README.md`](./tfrenzy_shield/README.md) for complete usage examples covering:
+- `ShieldRuntime.for_streamlit(...)` and `ShieldRuntime.for_production(...)`
+- `load_yolo_model`, `load_torch_model`, `load_hf_model`, `load_state_dict`, `load_pickle`, `decrypt_bytes`
+- `ephemeral_yolo_model` / `ephemeral_torch_model`
+- Running encrypted `.py.tfenc` scripts (`python -m tfrenzy_shield run ...`)
+- Production folder lockdown (`python -m tfrenzy_shield lock-folder ...`)
+- Server-side inference (`python -m tfrenzy_shield serve-yolo ...` + `RemoteInferenceClient`)
 
 ---
 
@@ -187,9 +124,9 @@ python -m unittest discover -s tfrenzy_shield/tests -p "test_*.py" -v
 
 ---
 
-## 6. Security Model & Known Offline Limitations
+## 6. Security Model & Honest Offline Boundaries
 
-1. **Clock-Rollback Detection Limits:** Both `@tfrenzy/shield-core` and `tfrenzy_shield` persist a monotonic `clock-state.json` file (`lastSeenAt`) and reject verification if the system clock moves backward past the tolerance window (`CLOCK_ROLLBACK_DETECTED`), or if `clock-state.json` is corrupted (`CLOCK_STATE_INVALID`). However, **on an unlocked machine where the user has local filesystem write access, local timestamp files can still be deleted or reset** to clear `lastSeenAt`.
-2. **Installation-Bound vs. Hardware-Bound Identity:** `installationId` (`inst_<uuid>`) is a locally generated software installation identifier stored in the application data directory—**it is installation-bound, not hardware-bound**. It avoids collecting sensitive hardware serials or PII, which means copying both `installation-id` and `license.json` to another host will validate on that host.
-3. **Client-Side Code Integrity:** On an untrusted host, an attacker who can modify or debug local Node.js/Python code can patch out verification calls. Offline licensing raises the cost of casual copying and tampering; high-value enforcement requires Phase 3 online activation/leases and server-side execution for sensitive logic.
-4. **Offline Revocation:** Revoking a `keyId` inside `keyring.json` takes effect only when the client receives an updated `keyring.json` (e.g., via app update); offline clients without updated keyrings cannot learn about newly revoked keys.
+1. **Encrypted `.tfenc` Assets & Hardware Key Sealing:** Unactivated folders on disk contain only AES-256-GCM ciphertext (`TFENC1`) and cannot be decrypted without a valid `TFLIC2` token bound to that device's hardware fingerprint + Windows DPAPI (`device-key.json`). Copying `AppData` + app folders between machines fails with `INSTALLATION_MISMATCH`.
+2. **Clock-Rollback Guard:** `clock-state.json` detects backward system clock manipulation (`CLOCK_ROLLBACK_DETECTED`) and state corruption (`CLOCK_STATE_INVALID`). Note that an Administrator with unrestricted local filesystem access could delete state files unless protected by OS folder permissions.
+3. **Offline Code & Runtime Limits:** Keeping plaintext `.py` entrypoints allows editing unless encrypted (`.py.tfenc`) or natively compiled (`.pyd`/`.so`), and **no pure offline client software on a standard OS can prevent a full local Administrator/`root` user from inspecting live RAM or GPU VRAM during inference**. Use **Zero-Secret Server Inference (`serve-yolo`)** when untrusted client hosts must never possess model weights.
+4. **Offline Revocation:** Revoking a signing `keyId` takes effect on offline clients once they receive an updated `keyring.json` or apply a `TFKEY2...` key-update token.

@@ -22,6 +22,7 @@ from .folder_lock import (
 from .hardware import get_hardware_fingerprint
 from .inference_server import start_yolo_inference_server
 from .runtime import ShieldRuntime
+from .ui_client import require_licensed_client_ui
 from .verifier import (
     activate_with_token,
     create_request_code,
@@ -83,8 +84,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     run_cmd.add_argument("--keyring")
     run_cmd.add_argument("--license")
     run_cmd.add_argument("--data-dir")
+    run_cmd.add_argument("--ui", action="store_true", help="Open Client Activation UI automatically if not licensed")
+    run_cmd.add_argument("--require-password", action="store_true", help="Require local admin password via Client UI")
     run_cmd.add_argument("script", help="Path to protected .py.tfenc script")
     run_cmd.add_argument("script_args", nargs=argparse.REMAINDER, help="Arguments passed to the script (prefix with --)")
+
+    ui_cmd = sub.add_parser("ui", help="Open zero-bloat Client Activation, Password & Recovery UI window")
+    ui_cmd.add_argument("--product", required=True)
+    ui_cmd.add_argument("--keyring")
+    ui_cmd.add_argument("--license")
+    ui_cmd.add_argument("--data-dir")
+    ui_cmd.add_argument("--require-password", action="store_true")
 
     sub.add_parser("hardware-id", help="Show current hardware fingerprint")
 
@@ -218,17 +228,37 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(json.dumps(read_encrypted_header(args.path), indent=2))
         return 0
 
-    if args.command == "run":
-        extra_args = list(args.script_args)
-        if extra_args and extra_args[0] == "--":
-            extra_args = extra_args[1:]
-        runtime = ShieldRuntime(
+    if args.command == "ui":
+        require_licensed_client_ui(
             product_id=args.product,
             keyring_path=args.keyring,
             license_path=args.license,
             data_dir=args.data_dir,
+            require_password=args.require_password,
+            always_show_ui=True,
         )
+        return 0
+
+    if args.command == "run":
+        extra_args = list(args.script_args)
+        if extra_args and extra_args[0] == "--":
+            extra_args = extra_args[1:]
         try:
+            if args.ui or args.require_password:
+                runtime = ShieldRuntime.for_app(
+                    product_id=args.product,
+                    keyring_path=args.keyring,
+                    license_path=args.license,
+                    data_dir=args.data_dir,
+                    require_password=args.require_password,
+                )
+            else:
+                runtime = ShieldRuntime(
+                    product_id=args.product,
+                    keyring_path=args.keyring,
+                    license_path=args.license,
+                    data_dir=args.data_dir,
+                )
             runtime.run_encrypted_script(args.script, argv=extra_args)
             return 0
         except ShieldVerificationError as exc:

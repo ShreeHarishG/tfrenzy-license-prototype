@@ -1,11 +1,13 @@
 """Tests for Idea 3 (v0.25): RAM pinning, anti-debug, ephemeral unload & server-side inference."""
 
 import io
+import json
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+import urllib.request
 from pathlib import Path
 
 import torch
@@ -18,6 +20,7 @@ from tfrenzy_shield import (
     ShieldRuntime,
     ShieldVerificationError,
     activate_with_token,
+    create_client_ui_server,
     create_request_code,
     detect_debugger,
     encrypt_asset_file,
@@ -212,6 +215,85 @@ class TestEnterpriseV025(unittest.TestCase):
             server.shutdown()
             server.server_close()
             t.join(timeout=2)
+
+    def test_zero_bloat_client_ui_and_for_app_fast_path(self) -> None:
+        fresh_data_dir = self.tmp_path / "fresh-ui-client"
+        server, done_event = create_client_ui_server(
+            product_id="tfrenzy-ent",
+            keyring_path=self.keyring_path,
+            data_dir=fresh_data_dir,
+            require_password=True,
+        )
+        port = server.server_address[1]
+        base = f"http://127.0.0.1:{port}"
+        srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        srv_thread.start()
+
+        def _req(path: str, payload: dict | None = None) -> dict:
+            data = json.dumps(payload).encode("utf-8") if payload is not None else None
+            r = urllib.request.Request(
+                f"{base}{path}",
+                data=data,
+                method="POST" if data is not None else "GET",
+                headers={"Content-Type": "application/json"} if data is not None else {},
+            )
+            with urllib.request.urlopen(r, timeout=5) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        try:
+            st0 = _req("/api/status")
+            self.assertFalse(st0["valid"])
+
+            req_res = _req("/api/request-code", {"action": "activate"})
+            self.assertTrue(req_res["ok"])
+            req_code = req_res["code"]
+
+            tok = subprocess.run(
+                [
+                    "node",
+                    str(ISSUER_CLI),
+                    "token",
+                    "issue",
+                    "--request",
+                    req_code,
+                    "--private-key",
+                    str(self.keys_dir / "k-ent-1.private.pem"),
+                    "--key-id",
+                    "k-ent-1",
+                    "--days",
+                    "30",
+                    "--asset-key",
+                    f"ak-1={self.asset_key}",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+            act_res = _req("/api/activate", {"token": tok})
+            self.assertTrue(act_res["ok"])
+            self.assertFalse(act_res["readyToLaunch"])  # Password still required
+
+            pw_res = _req("/api/password/setup", {"password": "myPass99"})
+            self.assertTrue(pw_res["ok"])
+
+            launch_res = _req("/api/launch", {})
+            self.assertTrue(launch_res["ok"])
+            self.assertTrue(done_event.wait(timeout=2))
+        finally:
+            server.shutdown()
+            server.server_close()
+            srv_thread.join(timeout=2)
+
+        # Now already licensed -> for_app returns immediately with zero UI opened
+        rt = ShieldRuntime.for_app(
+            product_id="tfrenzy-ent",
+            keyring_path=self.keyring_path,
+            data_dir=fresh_data_dir,
+            require_password=False,
+            open_browser=False,
+        )
+        self.assertTrue(rt.require_active().valid)
 
 
 if __name__ == "__main__":

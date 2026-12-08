@@ -25,6 +25,7 @@ from .asset_cipher import (
 )
 from .errors import ShieldVerificationError
 from .mem_guard import assert_no_debugger, harden_process_memory
+from .ui_client import require_licensed_client_ui
 from .ui_streamlit import require_licensed_streamlit_ui
 from .verifier import VerificationResult, verify_license_file
 
@@ -81,6 +82,46 @@ class ShieldRuntime:
             data_dir=data_dir,
             allow_plaintext_fallback=False,
             anti_debug=True,
+        )
+        runtime.require_active(require_asset_keys=False)
+        return runtime
+
+    @classmethod
+    def for_app(
+        cls,
+        *,
+        product_id: str,
+        keyring_path: Optional[Union[str, Path]] = None,
+        license_path: Optional[Union[str, Path]] = None,
+        data_dir: Optional[Union[str, Path]] = None,
+        require_password: bool = False,
+        anti_debug: bool = False,
+        allow_plaintext_fallback: bool = False,
+        open_browser: bool = True,
+    ) -> "ShieldRuntime":
+        """
+        Zero-bloat drop-in for ANY Python app (OpenCV, YOLO, FastAPI, CLI, desktop):
+        - If already licensed (and no password prompt needed), returns in <2 ms with zero UI overhead.
+        - Otherwise opens a tiny temporary Client Activation & Password UI window, waits until
+          activated/unlocked, shuts the UI server down to free RAM, and returns the ready runtime.
+        """
+        if anti_debug:
+            harden_process_memory()
+        require_licensed_client_ui(
+            product_id=product_id,
+            keyring_path=keyring_path,
+            license_path=license_path,
+            data_dir=data_dir,
+            require_password=require_password,
+            open_browser=open_browser,
+        )
+        runtime = cls(
+            product_id=product_id,
+            keyring_path=keyring_path,
+            license_path=license_path,
+            data_dir=data_dir,
+            allow_plaintext_fallback=allow_plaintext_fallback,
+            anti_debug=anti_debug,
         )
         runtime.require_active(require_asset_keys=False)
         return runtime

@@ -49,6 +49,7 @@ from .mem_guard import (
 )
 from .password_state import has_admin_password, set_admin_password, verify_admin_password
 from .runtime import ShieldRuntime
+from .ui_client import create_client_ui_server, require_licensed_client_ui
 from .ui_streamlit import require_licensed_streamlit_ui
 from .verifier import (
     SUPPORTED_SCHEMA_VERSION,
@@ -84,6 +85,7 @@ __all__ = [
     "check_and_advance_clock_state",
     "check_native_build_capabilities",
     "convert_pt_to_safetensors",
+    "create_client_ui_server",
     "create_inference_server",
     "create_request_code",
     "decrypt_asset_into_buffer",
@@ -113,6 +115,7 @@ __all__ = [
     "pinned_secret_buffer",
     "read_encrypted_header",
     "require_license_file",
+    "require_licensed_client_ui",
     "require_licensed_streamlit_ui",
     "reset_password_with_token",
     "seal_secret_for_machine",
