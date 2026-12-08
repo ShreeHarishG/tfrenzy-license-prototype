@@ -120,11 +120,25 @@ python -m tfrenzy_shield request-code --product tfrenzy-ocr --action activate
 python -m tfrenzy_shield activate --token <TFLIC2_TOKEN> --product tfrenzy-ocr
 python -m tfrenzy_shield verify --product tfrenzy-ocr
 python -m tfrenzy_shield inspect-asset models/line_crnn_best.pt.tfenc
+python -m tfrenzy_shield run --product tfrenzy-ocr app_main.py.tfenc -- --source 0 --show
+python -m tfrenzy_shield lock-folder --path C:\prod\my-ocr-app   # generates NTFS ACL lockdown script
+python -m tfrenzy_shield check-native                            # checks Cython/MSVC compiler readiness
+python -m tfrenzy_shield serve-yolo --product tfrenzy-ocr --weights models/last.pt.tfenc --port 8765
 ```
 
 ---
 
-## 6. Run Cross-Language Tests (From Repo Root)
+## 6. Hardening & Zero-Secret Server Modes (v0.24 – v0.25)
+- **Hardware-Bound Identity & Key Sealing:** `installationId` and `device-key.json` are bound to machine hardware signals (`win-dpapi-hw` DPAPI on Windows, `hw-aes-gcm` on Linux/macOS) so copying license state to another PC is rejected (`INSTALLATION_MISMATCH`).
+- **Encrypted App Modules (`.py.tfenc`):** Encrypt core Python logic too and execute strictly in memory with `shield.import_encrypted_module(...)` / `shield.run_encrypted_script(...)` or `python -m tfrenzy_shield run ...`.
+- **Production Folder Lockdown:** `python -m tfrenzy_shield lock-folder --path <dir> [--apply]` generates or applies NTFS ACLs (Windows `icacls` / Linux `systemd` + `chmod 0700`) so standard local users cannot enter or read the production folder.
+- **Native Compilation (`build-native`):** Once Cython + MSVC/GCC are installed, run `python -m tfrenzy_shield build-native --out dist` to compile `tfrenzy_shield` (and extra entry modules) into native `.pyd`/`.so` extensions.
+- **Runtime Memory Pinning, Anti-Debug & Ephemeral Inference:** Use `ShieldRuntime.for_production(...)` + `with shield.ephemeral_yolo_model(...)` to pin key buffers off swap (`VirtualLock`/`mlock`), reject attached debuggers, and flush RAM/CUDA VRAM immediately after inference.
+- **Zero-Secret Client / Server-Side Inference:** Host `.pt.tfenc` weights on your own protected GPU server via `python -m tfrenzy_shield serve-yolo ...` and call it from thin clients using `RemoteInferenceClient` — no `.pt` weights or `.tfenc` files ever leave your server.
+
+---
+
+## 7. Run Cross-Language Tests (From Repo Root)
 
 ```powershell
 python -m unittest discover -s tfrenzy_shield/tests -p "test_*.py" -v

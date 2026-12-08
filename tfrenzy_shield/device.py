@@ -3,9 +3,10 @@
 import os
 import re
 import sys
-import uuid
 from pathlib import Path
 from typing import Optional
+
+from .hardware import derive_hardware_installation_id
 
 _INSTALLATION_ID_RE = re.compile(r"^inst_[a-f0-9-]{16,64}$", re.IGNORECASE)
 
@@ -51,7 +52,7 @@ def get_or_create_installation_id(
         if _INSTALLATION_ID_RE.match(existing):
             return existing
 
-    installation_id = f"inst_{uuid.uuid4()}"
+    installation_id = derive_hardware_installation_id(product_id)
     file_path.parent.mkdir(parents=True, exist_ok=True)
     file_path.write_text(f"{installation_id}\n", encoding="utf-8")
     return installation_id

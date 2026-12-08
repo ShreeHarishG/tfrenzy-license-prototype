@@ -1,4 +1,4 @@
-"""TFrenzy Shield v0.23 Python offline license verifier, token SDK & zero-disk asset runtime."""
+"""TFrenzy Shield v0.24 Python offline license verifier, hardware-bound key sealing, asset runtime & lockdown SDK."""
 
 from .asset_cipher import (
     TFENC_ALG,
@@ -18,6 +18,35 @@ from .clock_state import check_and_advance_clock_state, get_clock_state_path
 from .device import get_installation_id_path, get_or_create_installation_id
 from .device_keys import get_device_key_path, get_or_create_device_keypair
 from .errors import ShieldVerificationError
+from .folder_lock import (
+    build_native_shield_extensions,
+    check_native_build_capabilities,
+    generate_linux_lockdown_script,
+    generate_windows_lockdown_script,
+    generate_windows_unlock_script,
+    lock_production_folder,
+)
+from .hardware import (
+    derive_hardware_installation_id,
+    get_hardware_fingerprint,
+    seal_secret_for_machine,
+    unseal_secret_for_machine,
+)
+from .inference_server import (
+    RemoteInferenceClient,
+    build_yolo_predict_fn,
+    create_inference_server,
+    start_yolo_inference_server,
+)
+from .mem_guard import (
+    assert_no_debugger,
+    detect_debugger,
+    harden_process_memory,
+    pin_bytearray,
+    pinned_secret_buffer,
+    unpin_bytearray,
+    wipe_buffer,
+)
 from .password_state import has_admin_password, set_admin_password, verify_admin_password
 from .runtime import ShieldRuntime
 from .ui_streamlit import require_licensed_streamlit_ui
@@ -39,6 +68,7 @@ from .verifier import (
 )
 
 __all__ = [
+    "RemoteInferenceClient",
     "SUPPORTED_SCHEMA_VERSION",
     "ShieldRuntime",
     "ShieldVerificationError",
@@ -48,33 +78,53 @@ __all__ = [
     "TFENC_SUFFIX",
     "VerificationResult",
     "activate_with_token",
+    "assert_no_debugger",
+    "build_native_shield_extensions",
+    "build_yolo_predict_fn",
     "check_and_advance_clock_state",
+    "check_native_build_capabilities",
     "convert_pt_to_safetensors",
+    "create_inference_server",
     "create_request_code",
     "decrypt_asset_into_buffer",
+    "derive_hardware_installation_id",
+    "detect_debugger",
     "encrypt_asset_file",
     "generate_asset_key_b64",
+    "generate_linux_lockdown_script",
+    "generate_windows_lockdown_script",
+    "generate_windows_unlock_script",
     "get_bundled_keyring_path",
     "get_clock_state_path",
     "get_device_key_path",
+    "get_hardware_fingerprint",
     "get_installation_id_path",
     "get_license_token_path",
     "get_local_keyring_path",
     "get_or_create_device_keypair",
     "get_or_create_installation_id",
+    "harden_process_memory",
     "has_admin_password",
     "infer_asset_type",
     "load_keyring",
+    "lock_production_folder",
     "open_wiped_stream",
+    "pin_bytearray",
+    "pinned_secret_buffer",
     "read_encrypted_header",
     "require_license_file",
     "require_licensed_streamlit_ui",
     "reset_password_with_token",
+    "seal_secret_for_machine",
     "set_admin_password",
+    "start_yolo_inference_server",
+    "unpin_bytearray",
+    "unseal_secret_for_machine",
     "update_keyring_with_token",
     "verify_activation_token",
     "verify_admin_password",
     "verify_license_file",
     "verify_license_json",
+    "wipe_buffer",
     "wipe_bytearray",
 ]

@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import gc
+import importlib.abc
+import importlib.machinery
+import importlib.util
 import io
 import json
+import os
 import pickle
+import sys
 import threading
+import types
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, Mapping, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
 
 from .asset_cipher import (
     TFENC_SUFFIX,
@@ -18,6 +24,7 @@ from .asset_cipher import (
     wipe_bytearray,
 )
 from .errors import ShieldVerificationError
+from .mem_guard import assert_no_debugger, harden_process_memory
 from .ui_streamlit import require_licensed_streamlit_ui
 from .verifier import VerificationResult, verify_license_file
 
@@ -37,6 +44,7 @@ class ShieldRuntime:
         license_path: Optional[Union[str, Path]] = None,
         data_dir: Optional[Union[str, Path]] = None,
         allow_plaintext_fallback: bool = False,
+        anti_debug: Optional[bool] = None,
     ) -> None:
         if not product_id or not product_id.strip():
             raise ValueError("product_id must be a non-empty string.")
@@ -46,7 +54,36 @@ class ShieldRuntime:
         self.license_path = license_path
         self.data_dir = data_dir
         self.allow_plaintext_fallback = allow_plaintext_fallback
+        if anti_debug is None:
+            self.anti_debug = os.environ.get("TFRENZY_SHIELD_ANTI_DEBUG", "").strip() == "1"
+        else:
+            self.anti_debug = anti_debug
         self._last_result: Optional[VerificationResult] = None
+
+    @classmethod
+    def for_production(
+        cls,
+        *,
+        product_id: str,
+        keyring_path: Optional[Union[str, Path]] = None,
+        license_path: Optional[Union[str, Path]] = None,
+        data_dir: Optional[Union[str, Path]] = None,
+    ) -> "ShieldRuntime":
+        """
+        Hardened runtime preset: disables Linux core dumps, enforces anti-debug inspection
+        checks, disables plaintext fallback, and requires an active hardware-bound license.
+        """
+        harden_process_memory()
+        runtime = cls(
+            product_id=product_id,
+            keyring_path=keyring_path,
+            license_path=license_path,
+            data_dir=data_dir,
+            allow_plaintext_fallback=False,
+            anti_debug=True,
+        )
+        runtime.require_active(require_asset_keys=False)
+        return runtime
 
     @classmethod
     def for_streamlit(
@@ -93,7 +130,9 @@ class ShieldRuntime:
         return res
 
     def require_active(self, *, require_asset_keys: bool = True) -> VerificationResult:
-        """Ensures the current license is valid and optionally carries asset decryption keys."""
+        """Ensures the current license is valid, enforces anti-debug if enabled, and checks asset keys."""
+        if self.anti_debug:
+            assert_no_debugger()
         res = self.verify()
         if not res.valid or res.license is None:
             raise ShieldVerificationError(res.code, res.message, res.details)
@@ -182,6 +221,113 @@ class ShieldRuntime:
         with self.open_decrypted_stream(asset_path) as stream:
             return json.load(stream)
 
+    def _decrypt_python_code_object(self, script_path: Union[str, Path]) -> Tuple[Path, Any]:
+        resolved, is_enc = self.resolve_asset_path(script_path, prefer_safetensors=False)
+        if not is_enc:
+            self.require_active(require_asset_keys=False)
+            logical = resolved
+            src_bytes = bytearray(resolved.read_bytes())
+        else:
+            res = self.require_active(require_asset_keys=True)
+            _, src_bytes = decrypt_asset_into_buffer(
+                resolved,
+                asset_keys=res.asset_keys or {},
+                expected_product_id=self.product_id,
+            )
+            logical = Path(str(resolved)[: -len(TFENC_SUFFIX)]) if str(resolved).endswith(TFENC_SUFFIX) else resolved
+
+        try:
+            source_str = src_bytes.decode("utf-8")
+            code_obj = compile(source_str, str(logical), "exec")
+            del source_str
+            return logical, code_obj
+        finally:
+            wipe_bytearray(src_bytes)
+
+    def import_encrypted_module(
+        self,
+        module_name: str,
+        asset_path: Union[str, Path],
+        *,
+        force_reload: bool = False,
+    ) -> types.ModuleType:
+        """
+        Decrypts an encrypted `.py.tfenc` module strictly in memory, compiles it,
+        and registers it in `sys.modules[module_name]` without touching disk.
+        """
+        if not force_reload and module_name in sys.modules:
+            self.require_active(require_asset_keys=False)
+            return sys.modules[module_name]
+
+        logical, code_obj = self._decrypt_python_code_object(asset_path)
+        module = types.ModuleType(module_name)
+        module.__file__ = str(logical)
+        module.__package__ = module_name.rpartition(".")[0]
+        module.__dict__["shield"] = self
+
+        parent_dir = str(logical.parent)
+        if parent_dir not in sys.path:
+            sys.path.insert(0, parent_dir)
+
+        sys.modules[module_name] = module
+        try:
+            exec(code_obj, module.__dict__)
+        except Exception:
+            sys.modules.pop(module_name, None)
+            raise
+        return module
+
+    def run_encrypted_script(
+        self,
+        script_path: Union[str, Path],
+        *,
+        argv: Optional[Sequence[str]] = None,
+        extra_globals: Optional[Mapping[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Decrypts and runs a `.py.tfenc` entrypoint strictly in memory with `shield` injected.
+        Restores `sys.argv` cleanly after execution.
+        """
+        logical, code_obj = self._decrypt_python_code_object(script_path)
+        parent_dir = str(logical.parent)
+        if parent_dir not in sys.path:
+            sys.path.insert(0, parent_dir)
+
+        exec_globals: Dict[str, Any] = {
+            "__name__": "__main__",
+            "__file__": str(logical),
+            "__package__": None,
+            "shield": self,
+        }
+        if extra_globals:
+            exec_globals.update(extra_globals)
+
+        self.install_import_hook(logical.parent)
+        prev_argv = sys.argv[:]
+        try:
+            if argv is not None:
+                sys.argv = [str(logical), *argv]
+            else:
+                sys.argv = [str(logical), *prev_argv[1:]]
+            exec(code_obj, exec_globals)
+        finally:
+            sys.argv = prev_argv
+        return exec_globals
+
+    def install_import_hook(self, *search_dirs: Union[str, Path]) -> None:
+        """
+        Installs a `sys.meta_path` importer so encrypted `.py.tfenc` modules inside `search_dirs`
+        can be imported via standard Python `import` statements without plaintext `.py` files.
+        """
+        dirs = [Path(d).resolve() for d in search_dirs] if search_dirs else [Path.cwd().resolve()]
+        for finder in sys.meta_path:
+            if isinstance(finder, _EncryptedModuleFinder) and finder.runtime is self:
+                for d in dirs:
+                    if d not in finder.search_dirs:
+                        finder.search_dirs.append(d)
+                return
+        sys.meta_path.insert(0, _EncryptedModuleFinder(self, dirs))
+
     def load_image(self, asset_path: Union[str, Path]) -> Any:
         """Decrypts an encrypted image into memory and loads an eager PIL.Image.Image."""
         from PIL import Image
@@ -248,6 +394,74 @@ class ShieldRuntime:
 
         with open_wiped_stream(buf) as stream:
             return torch.load(stream, map_location=map_location, weights_only=weights_only)
+
+    @contextmanager
+    def ephemeral_torch_model(
+        self,
+        asset_path: Union[str, Path],
+        model_factory: Optional[Callable[[], Any]] = None,
+        *,
+        map_location: Any = "cpu",
+        weights_only: bool = True,
+        strict: bool = True,
+        prefer_safetensors: bool = True,
+    ) -> Iterator[Any]:
+        """
+        Loads an encrypted PyTorch model only for the duration of the `with` block, then drops
+        references and flushes RAM + GPU CUDA VRAM caches on exit to reduce idle memory exposure.
+        """
+        import torch
+
+        model = self.load_torch_model(
+            asset_path,
+            model_factory=model_factory,
+            map_location=map_location,
+            weights_only=weights_only,
+            strict=strict,
+            prefer_safetensors=prefer_safetensors,
+        )
+        try:
+            yield model
+        finally:
+            try:
+                if hasattr(model, "to"):
+                    model.to("meta")
+            except Exception:
+                pass
+            del model
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+    @contextmanager
+    def ephemeral_yolo_model(
+        self,
+        asset_path: Union[str, Path],
+        *,
+        task: Optional[str] = None,
+        verbose: bool = False,
+    ) -> Iterator[Any]:
+        """
+        Loads an encrypted Ultralytics YOLO `.pt.tfenc` model for the `with` block only,
+        then explicitly drops references and flushes CUDA VRAM + Python GC on exit.
+        """
+        import torch
+
+        yolo = self.load_yolo_model(asset_path, task=task, verbose=verbose)
+        try:
+            yield yolo
+        finally:
+            try:
+                if getattr(yolo, "model", None) is not None and hasattr(yolo.model, "to"):
+                    yolo.model.to("meta")
+                yolo.model = None
+                yolo.predictor = None
+            except Exception:
+                pass
+            del yolo
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
 
     def load_yolo_model(
         self,
@@ -359,6 +573,74 @@ class ShieldRuntime:
         )
         with open_wiped_stream(buf) as stream:
             return torch.load(stream, map_location=map_location, weights_only=weights_only)
+
+    @contextmanager
+    def ephemeral_torch_model(
+        self,
+        asset_path: Union[str, Path],
+        model_factory: Optional[Callable[[], Any]] = None,
+        *,
+        map_location: Any = "cpu",
+        weights_only: bool = True,
+        strict: bool = True,
+        prefer_safetensors: bool = True,
+    ) -> Iterator[Any]:
+        """
+        Loads an encrypted PyTorch model only for the duration of the `with` block, then drops
+        references and flushes RAM + GPU CUDA VRAM caches on exit to reduce idle memory exposure.
+        """
+        import torch
+
+        model = self.load_torch_model(
+            asset_path,
+            model_factory=model_factory,
+            map_location=map_location,
+            weights_only=weights_only,
+            strict=strict,
+            prefer_safetensors=prefer_safetensors,
+        )
+        try:
+            yield model
+        finally:
+            try:
+                if hasattr(model, "to"):
+                    model.to("meta")
+            except Exception:
+                pass
+            del model
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+    @contextmanager
+    def ephemeral_yolo_model(
+        self,
+        asset_path: Union[str, Path],
+        *,
+        task: Optional[str] = None,
+        verbose: bool = False,
+    ) -> Iterator[Any]:
+        """
+        Loads an encrypted Ultralytics YOLO `.pt.tfenc` model for the `with` block only,
+        then explicitly drops references and flushes CUDA VRAM + Python GC on exit.
+        """
+        import torch
+
+        yolo = self.load_yolo_model(asset_path, task=task, verbose=verbose)
+        try:
+            yield yolo
+        finally:
+            try:
+                if getattr(yolo, "model", None) is not None and hasattr(yolo.model, "to"):
+                    yolo.model.to("meta")
+                yolo.model = None
+                yolo.predictor = None
+            except Exception:
+                pass
+            del yolo
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
 
     def load_yolo_model(
         self,
@@ -504,6 +786,50 @@ class ShieldRuntime:
 
 
 _YOLO_LOAD_LOCK = threading.Lock()
+
+
+class _EncryptedModuleLoader(importlib.abc.Loader):
+    def __init__(self, runtime: ShieldRuntime, enc_path: Path) -> None:
+        self.runtime = runtime
+        self.enc_path = enc_path
+
+    def create_module(self, spec: Any) -> Optional[types.ModuleType]:
+        return None
+
+    def exec_module(self, module: types.ModuleType) -> None:
+        logical, code_obj = self.runtime._decrypt_python_code_object(self.enc_path)
+        module.__file__ = str(logical)
+        module.__dict__["shield"] = self.runtime
+        exec(code_obj, module.__dict__)
+
+
+class _EncryptedModuleFinder(importlib.abc.MetaPathFinder):
+    def __init__(self, runtime: ShieldRuntime, search_dirs: List[Path]) -> None:
+        self.runtime = runtime
+        self.search_dirs = search_dirs
+
+    def find_spec(
+        self,
+        fullname: str,
+        path: Optional[Sequence[str]],
+        target: Any = None,
+    ) -> Optional[importlib.machinery.ModuleSpec]:
+        parts = fullname.split(".")
+        roots = [Path(p) for p in path] if path else self.search_dirs
+        for root in roots:
+            rel_base = root.joinpath(*parts)
+            pkg_init = rel_base / "__init__.py.tfenc"
+            if pkg_init.exists():
+                loader = _EncryptedModuleLoader(self.runtime, pkg_init)
+                spec = importlib.util.spec_from_loader(fullname, loader, is_package=True)
+                if spec is not None:
+                    spec.submodule_search_locations = [str(rel_base)]
+                return spec
+            mod_file = Path(f"{rel_base}.py.tfenc")
+            if mod_file.exists():
+                loader = _EncryptedModuleLoader(self.runtime, mod_file)
+                return importlib.util.spec_from_loader(fullname, loader, is_package=False)
+        return None
 
 
 def _extract_state_dict(loaded: Any) -> Dict[str, Any]:

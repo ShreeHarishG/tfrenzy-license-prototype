@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import ctypes
 import hashlib
 import io
 import json
@@ -21,6 +20,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .errors import ShieldVerificationError
+from .mem_guard import pin_bytearray, unpin_bytearray, wipe_buffer as wipe_bytearray
 
 TFENC_MAGIC = b"TFENC001"
 TFENC_ALG = "aes-256-gcm-chunked"
@@ -70,17 +70,6 @@ def infer_asset_type(file_path: Union[str, Path]) -> str:
     if ext in _IMAGE_EXTS:
         return "image"
     return "raw"
-
-
-def wipe_bytearray(buf: Optional[bytearray]) -> None:
-    """Deterministically overwrites a mutable bytearray with zeros."""
-    if buf is None or len(buf) == 0:
-        return
-    try:
-        arr = (ctypes.c_char * len(buf)).from_buffer(buf)
-        ctypes.memset(arr, 0, len(buf))
-    except Exception:
-        buf[:] = b"\x00" * len(buf)
 
 
 class BytearrayStream(io.RawIOBase):
@@ -146,7 +135,8 @@ class BytearrayStream(io.RawIOBase):
 
 @contextmanager
 def open_wiped_stream(buf: bytearray) -> Iterator[io.BufferedReader]:
-    """Yields a seekable buffered reader over `buf` and wipes `buf` on exit."""
+    """Pins `buf` in RAM, yields a seekable buffered reader, and unpins + wipes `buf` on exit."""
+    pinned = pin_bytearray(buf)
     raw = BytearrayStream(buf)
     reader = io.BufferedReader(raw, buffer_size=min(max(len(buf), 1), 1024 * 1024))
     try:
@@ -156,6 +146,8 @@ def open_wiped_stream(buf: bytearray) -> Iterator[io.BufferedReader]:
             reader.close()
         finally:
             wipe_bytearray(buf)
+            if pinned:
+                unpin_bytearray(buf)
 
 
 def _decode_master_key(master_key_b64: str, key_id: str) -> bytearray:

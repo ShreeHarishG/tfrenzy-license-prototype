@@ -1,4 +1,4 @@
-"""CLI for tfrenzy_shield Python verifier & asset runtime (v0.23)."""
+"""CLI for tfrenzy_shield Python verifier, asset runtime & lockdown tools (v0.24)."""
 
 import argparse
 import json
@@ -13,6 +13,15 @@ from .asset_cipher import (
     read_encrypted_header,
 )
 from .device import get_or_create_installation_id
+from .errors import ShieldVerificationError
+from .folder_lock import (
+    build_native_shield_extensions,
+    check_native_build_capabilities,
+    lock_production_folder,
+)
+from .hardware import get_hardware_fingerprint
+from .inference_server import start_yolo_inference_server
+from .runtime import ShieldRuntime
 from .verifier import (
     activate_with_token,
     create_request_code,
@@ -68,6 +77,38 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     ins_cmd = sub.add_parser("inspect-asset", help="Inspect TFENC1 metadata header of a .tfenc file")
     ins_cmd.add_argument("path")
+
+    run_cmd = sub.add_parser("run", help="Verify license and execute an encrypted .py.tfenc script in RAM")
+    run_cmd.add_argument("--product", required=True)
+    run_cmd.add_argument("--keyring")
+    run_cmd.add_argument("--license")
+    run_cmd.add_argument("--data-dir")
+    run_cmd.add_argument("script", help="Path to protected .py.tfenc script")
+    run_cmd.add_argument("script_args", nargs=argparse.REMAINDER, help="Arguments passed to the script (prefix with --)")
+
+    sub.add_parser("hardware-id", help="Show current hardware fingerprint")
+
+    lock_cmd = sub.add_parser("lock-folder", help="Generate or apply OS folder ACL lockdown for production")
+    lock_cmd.add_argument("--path", required=True, help="Production folder path")
+    lock_cmd.add_argument("--service-account", default=r"NT AUTHORITY\SYSTEM")
+    lock_cmd.add_argument("--no-admins", action="store_true", help="Exclude Administrators from Windows ACLs")
+    lock_cmd.add_argument("--script-out", help="Write lockdown script to this path")
+    lock_cmd.add_argument("--apply", action="store_true", help="Execute Windows icacls lockdown immediately (requires Admin)")
+
+    sub.add_parser("check-native", help="Check if Cython / Nuitka + C compiler are ready for .pyd/.so compilation")
+
+    nat_cmd = sub.add_parser("build-native", help="Compile tfrenzy_shield into native .pyd/.so binaries via Cython")
+    nat_cmd.add_argument("--out", required=True, help="Output directory for compiled package")
+    nat_cmd.add_argument("--extra", nargs="*", default=[], help="Extra .py files to compile to .pyd/.so")
+
+    srv_cmd = sub.add_parser("serve-yolo", help="Serve an encrypted YOLO .pt.tfenc model from RAM (zero-secret clients)")
+    srv_cmd.add_argument("--product", required=True)
+    srv_cmd.add_argument("--weights", required=True, help="Path to encrypted YOLO .pt.tfenc")
+    srv_cmd.add_argument("--host", default="127.0.0.1")
+    srv_cmd.add_argument("--port", type=int, default=8765)
+    srv_cmd.add_argument("--api-token", help="Bearer secret (auto-generated if omitted)")
+    srv_cmd.add_argument("--keyring")
+    srv_cmd.add_argument("--data-dir")
 
     args = parser.parse_args(argv)
 
@@ -175,6 +216,65 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.command == "inspect-asset":
         print(json.dumps(read_encrypted_header(args.path), indent=2))
+        return 0
+
+    if args.command == "run":
+        extra_args = list(args.script_args)
+        if extra_args and extra_args[0] == "--":
+            extra_args = extra_args[1:]
+        runtime = ShieldRuntime(
+            product_id=args.product,
+            keyring_path=args.keyring,
+            license_path=args.license,
+            data_dir=args.data_dir,
+        )
+        try:
+            runtime.run_encrypted_script(args.script, argv=extra_args)
+            return 0
+        except ShieldVerificationError as exc:
+            print(f"[BLOCKED] {exc.code}: {exc.message}", file=sys.stderr)
+            return 1
+
+    if args.command == "hardware-id":
+        print(get_hardware_fingerprint())
+        return 0
+
+    if args.command == "lock-folder":
+        res = lock_production_folder(
+            args.path,
+            service_account=args.service_account,
+            allow_admins=not args.no_admins,
+            apply=args.apply,
+            script_out_path=args.script_out,
+        )
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "check-native":
+        print(json.dumps(check_native_build_capabilities(), indent=2))
+        return 0
+
+    if args.command == "build-native":
+        res = build_native_shield_extensions(args.out, extra_python_files=args.extra)
+        print(json.dumps(res, indent=2))
+        return 0
+
+    if args.command == "serve-yolo":
+        server, token = start_yolo_inference_server(
+            args.weights,
+            product_id=args.product,
+            host=args.host,
+            port=args.port,
+            api_token=args.api_token,
+            keyring_path=args.keyring,
+            data_dir=args.data_dir,
+        )
+        print(f"TFrenzy Secure Inference Server listening on http://{args.host}:{args.port}")
+        print(f"Bearer Token: {token}")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            server.server_close()
         return 0
 
     return 1

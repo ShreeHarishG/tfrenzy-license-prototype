@@ -272,7 +272,11 @@ def create_request_code(
     if action not in ("activate", "reset-password", "rotate-key"):
         raise ValueError(f"Unsupported request action: {action}")
     inst_id = get_or_create_installation_id(product_id=product_id, data_dir=data_dir)
-    pub_b64, _ = get_or_create_device_keypair(product_id=product_id, data_dir=data_dir)
+    pub_b64, _ = get_or_create_device_keypair(
+        product_id=product_id,
+        data_dir=data_dir,
+        allow_recreate_on_hw_mismatch=True,
+    )
     challenge = issue_pending_challenge(
         action, product_id=product_id, data_dir=data_dir, now=now
     )
@@ -436,7 +440,16 @@ def activate_with_token(
         )
 
     inst_id = get_or_create_installation_id(product_id=expected_product_id, data_dir=data_dir)
-    _, dev_priv = get_or_create_device_keypair(product_id=expected_product_id, data_dir=data_dir)
+    try:
+        _, dev_priv = get_or_create_device_keypair(product_id=expected_product_id, data_dir=data_dir)
+    except ShieldVerificationError as exc:
+        return VerificationResult(
+            valid=False,
+            code=exc.code,
+            message=exc.message,
+            checked_at=to_iso_utc((now or datetime.now(timezone.utc)).astimezone(timezone.utc)),
+            details=exc.details,
+        )
 
     res = verify_activation_token(
         token_string,
@@ -476,7 +489,16 @@ def reset_password_with_token(
         return False, "MISSING_KEYRING", str(exc)
 
     inst_id = get_or_create_installation_id(product_id=expected_product_id, data_dir=data_dir)
-    _, dev_priv = get_or_create_device_keypair(product_id=expected_product_id, data_dir=data_dir)
+    try:
+        _, dev_priv = get_or_create_device_keypair(product_id=expected_product_id, data_dir=data_dir)
+    except ShieldVerificationError as exc:
+        return VerificationResult(
+            valid=False,
+            code=exc.code,
+            message=exc.message,
+            checked_at=to_iso_utc((now or datetime.now(timezone.utc)).astimezone(timezone.utc)),
+            details=exc.details,
+        )
 
     ok, err_code, err_msg, _, payload = verify_and_decrypt_response_token(
         token_string,
@@ -533,7 +555,16 @@ def update_keyring_with_token(
     except Exception as exc:
         return False, "MISSING_KEYRING", str(exc)
     inst_id = get_or_create_installation_id(product_id=expected_product_id, data_dir=data_dir)
-    _, dev_priv = get_or_create_device_keypair(product_id=expected_product_id, data_dir=data_dir)
+    try:
+        _, dev_priv = get_or_create_device_keypair(product_id=expected_product_id, data_dir=data_dir)
+    except ShieldVerificationError as exc:
+        return VerificationResult(
+            valid=False,
+            code=exc.code,
+            message=exc.message,
+            checked_at=to_iso_utc((now or datetime.now(timezone.utc)).astimezone(timezone.utc)),
+            details=exc.details,
+        )
 
     ok, err_code, err_msg, _, payload = verify_and_decrypt_response_token(
         token_string,
@@ -775,10 +806,19 @@ def verify_license_file(
         product_id=expected_product_id,
         data_dir=data_dir,
     )
-    _, dev_priv = get_or_create_device_keypair(
-        product_id=expected_product_id,
-        data_dir=data_dir,
-    )
+    try:
+        _, dev_priv = get_or_create_device_keypair(
+            product_id=expected_product_id,
+            data_dir=data_dir,
+        )
+    except ShieldVerificationError as exc:
+        return VerificationResult(
+            valid=False,
+            code=exc.code,
+            message=exc.message,
+            checked_at=checked_at,
+            details=exc.details,
+        )
 
     return verify_license_json(
         raw_text,
